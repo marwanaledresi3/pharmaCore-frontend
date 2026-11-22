@@ -2,7 +2,7 @@
 
 export interface CatalogProduct {
   // ─── للمورد المحلي ───
-  id?: string;
+  id: string;
   name?: string;
   unit?: string;
   current_stock?: number;

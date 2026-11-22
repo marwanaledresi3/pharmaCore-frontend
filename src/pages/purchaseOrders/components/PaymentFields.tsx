@@ -10,7 +10,7 @@ interface Props {
   paidAmount: number;
   grandTotal: number;
   baseCurrency: string;
-  cashRegisterId?: string | null;
+  cashRegisterId?: string | null | undefined;
   onChange: (patch: {
     paymentType?: PaymentType;
     paymentMethod?: PaymentMethod;

@@ -30,7 +30,7 @@ interface Props {
   paidAmount: number;
   supplierInvoiceNumber: string;
   supplierInvoiceDate: string;
-  cashRegisterId?: string | null;
+  cashRegisterId?: string | null | undefined;
 
   // ✅ هامش الربح الافتراضي
   defaultMarginRate: number;

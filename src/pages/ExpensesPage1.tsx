@@ -8,7 +8,7 @@ import {
   Download,
   XCircle,
   FileText,
-  Wallet,
+  Wallet,Send, CheckCircle2
 } from 'lucide-react';
 import { expensesApi } from '../api/expensesApi';
 import { suppliersApi } from '../api/suppliersApi';
@@ -102,6 +102,8 @@ export const ExpensesPage: React.FC = () => {
 
   const [cashRegisterId, setCashRegisterId] = useState<string | null>(null);
 
+  const [saveAsDraft, setSaveAsDraft] = useState(false);
+
   /* ============================================================
    * Load
    * ============================================================ */
@@ -177,6 +179,7 @@ export const ExpensesPage: React.FC = () => {
     setFormError(null);
     setIsCreateOpen(true);
     setCashRegisterId(null);
+    setSaveAsDraft(false);
 
     const defaultCode = EXPENSE_CATEGORIES.find((c) => c.value === 'rent')?.defaultCode;
     const matched = expenseAccounts.find((a) => a.code === defaultCode);
@@ -231,10 +234,11 @@ export const ExpensesPage: React.FC = () => {
         payment_type: paymentType,
         payment_method: paymentType !== 'credit' ? paymentMethod : undefined,
         cash_register_id:
-    paymentType !== 'credit' && paymentMethod === 'cash' ? cashRegisterId : null,
+        paymentType !== 'credit' && paymentMethod === 'cash' ? cashRegisterId : null,
         paid_amount: paymentType === 'partial' ? Number(paidAmount) : undefined,
         due_date: paymentType !== 'cash' ? dueDate || undefined : undefined,
         external_reference: externalReference.trim() || undefined,
+        save_as_draft: saveAsDraft,
       });
       setIsCreateOpen(false);
       await loadExpenses(1);
@@ -257,6 +261,31 @@ export const ExpensesPage: React.FC = () => {
       await loadExpenses(pagination.page);
     } catch (err: any) {
       window.alert(err?.message || 'فشل إلغاء المصروف');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSubmitForApproval = async (id: string) => {
+    setActionLoading(true);
+    try {
+      await expensesApi.submit(id);
+      await loadExpenses(pagination.page);
+    } catch (err: any) {
+      window.alert(err?.message || 'فشل إرسال المصروف للاعتماد');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handlePostApproved = async (id: string) => {
+    if (!window.confirm('هل تريد ترحيل هذا المصروف المعتمد وإنشاء قيده المحاسبي؟')) return;
+    setActionLoading(true);
+    try {
+      await expensesApi.postApproved(id);
+      await loadExpenses(pagination.page);
+    } catch (err: any) {
+      window.alert(err?.message || 'فشل ترحيل المصروف');
     } finally {
       setActionLoading(false);
     }
@@ -470,6 +499,42 @@ export const ExpensesPage: React.FC = () => {
                           >
                             <FileText className="w-4 h-4" />
                           </button>
+
+                          {['draft', 'returned_for_edit'].includes(e.status) && (
+    <button
+      type="button"
+      onClick={() => handleSubmitForApproval(e.id)}
+      disabled={actionLoading}
+      title="إرسال للاعتماد"
+      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-50"
+    >
+      <Send className="w-4 h-4" />
+    </button>
+  )}
+
+  {e.status === 'approved' && (
+    <button
+      type="button"
+      onClick={() => handlePostApproved(e.id)}
+      disabled={actionLoading}
+      title="ترحيل المصروف المعتمد"
+      className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50"
+    >
+      <CheckCircle2 className="w-4 h-4" />
+    </button>
+  )}
+
+  {['draft', 'pending_approval', 'approved', 'rejected', 'returned_for_edit', 'posted', 'partial'].includes(e.status) && (
+    <button
+      type="button"
+      onClick={() => handleCancel(e.id)}
+      disabled={actionLoading}
+      title="إلغاء"
+      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg disabled:opacity-50"
+    >
+      <XCircle className="w-4 h-4" />
+    </button>
+  )}
 
                           {/* PDF تحميل */}
                           <button
@@ -703,6 +768,15 @@ export const ExpensesPage: React.FC = () => {
           </div>
 
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <input
+              type="checkbox"
+              checked={saveAsDraft}
+              onChange={(e) => setSaveAsDraft(e.target.checked)}
+            />
+            حفظ كمسودة (دون إرسال للاعتماد أو ترحيل الآن)
+          </label>
             <button
               type="button" onClick={() => setIsCreateOpen(false)}
               className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"

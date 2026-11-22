@@ -4,6 +4,7 @@ import { expensesApi } from '../api/expensesApi';
 import { Modal } from '../components/common/Modal';
 import { ErrorAlert } from '../components/common/ErrorAlert';
 import { CashRegisterSelect } from '../components/common/CashRegisterSelect';
+import { BankAccountSelect } from '../components/common/BankAccountSelect';
 import { useAuth } from '../context/AuthContext';
 import { Expense } from '../types';
 
@@ -32,18 +33,17 @@ export const PayExpenseModal: React.FC<Props> = ({
   const [amount, setAmount] = useState<number | string>(remaining);
   const [method, setMethod] = useState<'cash' | 'bank' | 'cheque'>('bank');
   const [cashRegisterId, setCashRegisterId] = useState<string | null>(null);
-  const [paymentDate, setPaymentDate] = useState(
-    new Date().toLocaleDateString('en-CA') // YYYY-MM-DD محلي
-  );
+  const [bankAccountId, setBankAccountId] = useState<string | null>(null);
+  const [paymentDate, setPaymentDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // إعادة ضبط القيم عند فتح النافذة لمصروف مختلف
   useEffect(() => {
     if (isOpen) {
       setAmount(remaining);
       setMethod('bank');
       setCashRegisterId(null);
+      setBankAccountId(null);
       setPaymentDate(new Date().toLocaleDateString('en-CA'));
       setError(null);
     }
@@ -66,6 +66,10 @@ export const PayExpenseModal: React.FC<Props> = ({
       setError('يرجى اختيار الصندوق النقدي المصروف منه');
       return;
     }
+    if ((method === 'bank' || method === 'cheque') && !bankAccountId) {
+      setError('يرجى اختيار الحساب البنكي المصروف منه');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -74,6 +78,7 @@ export const PayExpenseModal: React.FC<Props> = ({
         method,
         payment_date: paymentDate,
         cash_register_id: method === 'cash' ? cashRegisterId : null,
+        bank_account_id: method !== 'cash' ? bankAccountId : null,
       });
       onSuccess();
     } catch (err: any) {
@@ -134,7 +139,8 @@ export const PayExpenseModal: React.FC<Props> = ({
             onChange={(e) => {
               const val = e.target.value as 'cash' | 'bank' | 'cheque';
               setMethod(val);
-              if (val !== 'cash') setCashRegisterId(null);
+              if (val === 'cash') setBankAccountId(null);
+              else setCashRegisterId(null);
             }}
             className="w-full rounded-xl border border-slate-300 p-2.5 text-xs"
           >
@@ -144,11 +150,19 @@ export const PayExpenseModal: React.FC<Props> = ({
           </select>
         </div>
 
-        {method === 'cash' && (
+        {method === 'cash' ? (
           <CashRegisterSelect
             label="الصندوق المصروف منه *"
             value={cashRegisterId}
             onChange={(id) => setCashRegisterId(id)}
+            branchId={(user as any)?.branch_id || null}
+            required
+          />
+        ) : (
+          <BankAccountSelect
+            label="الحساب البنكي المصروف منه *"
+            value={bankAccountId}
+            onChange={(id) => setBankAccountId(id)}
             branchId={(user as any)?.branch_id || null}
             required
           />

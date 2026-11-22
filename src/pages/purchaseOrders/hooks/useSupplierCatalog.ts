@@ -61,7 +61,7 @@ function normalizeNetworkCatalogProduct(p: any): CatalogProduct {
 
   return {
     ...p,
-    id: p.id ?? p.product_id,
+    id: p.id ,
     name: p.name ?? p.product_name,
     sku: p.sku ?? '',
     cost_price: Number(liveBatch?.cost_price ?? p.cost_price ?? 0),

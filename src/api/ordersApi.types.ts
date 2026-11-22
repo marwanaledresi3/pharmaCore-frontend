@@ -8,6 +8,7 @@ import { PurchaseOrder, SalesOrder } from '../types';
 export type PurchaseOrderStatus =
   | 'draft'
   | 'pending_approval'
+  | 'returned_for_edit'
   | 'approved'
   | 'rejected'
   | 'confirmed'
@@ -17,6 +18,7 @@ export type SalesOrderStatus =
   | 'draft'
   | 'confirmed'
   | 'invoiced'
+  | 'returned_for_edit'
   | 'cancelled';
 
 export type PaymentType = 'cash' | 'credit' | 'partial';
@@ -75,7 +77,7 @@ export interface CreatePurchaseOrderItemPayload {
 export interface CreatePurchaseOrderPayload {
   supplier_id: string;
   currency_id: string;
-  cash_register_id?: string | null;
+  cash_register_id?: string | null | undefined;
   order_date?: string;
   exchange_rate?: number;
 
@@ -214,7 +216,7 @@ export interface CreateSalesOrderItemPayload {
 export interface CreateSalesOrderPayload {
   customer_id: string;
   currency_id: string;
-  cash_register_id?: string | null;
+  cash_register_id?: string | null | undefined;
   order_date?: string;
   exchange_rate?: number;
   payment_type?: PaymentType;

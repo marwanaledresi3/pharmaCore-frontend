@@ -180,6 +180,15 @@ export const purchaseOrdersApi = {
     );
   },
 
+  submit: async (id: string): Promise<{
+    id: string;
+    order_number: string;
+    status: string;
+    auto_approved: boolean;
+  }> => {
+    return request(`/purchase-orders/${id}/submit`, { method: 'POST' });
+  },
+  
   cancel: async (id: string): Promise<{ id: string; status: string }> => {
     return request(`/purchase-orders/${id}/cancel`, { method: 'POST' });
   },

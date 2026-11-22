@@ -1,3 +1,4 @@
+// components/common/Badge.tsx
 import React from 'react';
 
 export type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'secondary';
@@ -44,19 +45,33 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case 'posted':
     case 'accepted':
     case 'active':
+    case 'closed':
+    case 'collected':
       return <Badge variant="success">{getStatusLabel(status)}</Badge>;
     case 'partial':
     case 'pending':
+    case 'pending_approval':
+    case 'pending_review':
+    case 'under_collection':
+    case 'in_progress':
     case 'draft':
       return <Badge variant="warning">{getStatusLabel(status)}</Badge>;
     case 'unpaid':
     case 'cancelled':
     case 'rejected':
+    case 'returned':
     case 'blocked':
     case 'inactive':
       return <Badge variant="danger">{getStatusLabel(status)}</Badge>;
     case 'invoiced':
+    case 'approved':
+    case 'open':
+    case 'received':
+    case 'issued':
+    case 'deposited':
       return <Badge variant="info">{getStatusLabel(status)}</Badge>;
+    case 'in_transit':
+      return <Badge variant="secondary">{getStatusLabel(status)}</Badge>;
     default:
       return <Badge variant="default">{getStatusLabel(status)}</Badge>;
   }
@@ -73,11 +88,24 @@ function getStatusLabel(status: string): string {
     partial: 'مدفوع جزئياً',
     paid: 'مدفوع بالكامل',
     pending: 'قيد الانتظار',
+    pending_approval: 'بانتظار الاعتماد',
+    approved: 'معتمد',
+    in_transit: 'في الطريق',
+    pending_review: 'بانتظار المراجعة',
+    open: 'مفتوحة',
+    closed: 'مغلق ومعتمد',
+    in_progress: 'قيد المطابقة',
     accepted: 'مقبول',
     rejected: 'مرفوض',
     blocked: 'محظور',
     active: 'نشط',
     inactive: 'معطل',
+    received: 'مستلم',
+    issued: 'صادر',
+    deposited: 'مودع',
+    under_collection: 'قيد التحصيل',
+    collected: 'محصل / مصروف',
+    returned: 'مرتجع',
     sale: 'مبيعات',
     purchase: 'مشتريات',
     receive: 'سند قبض',

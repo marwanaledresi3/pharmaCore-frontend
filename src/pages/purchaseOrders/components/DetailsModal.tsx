@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  RefreshCw, Wallet, XCircle, CheckCircle2, Printer, FileText, AlertCircle, QrCode,
+  RefreshCw, Wallet, XCircle, CheckCircle2, Printer, FileText, AlertCircle, QrCode,Send,
 } from 'lucide-react';
 import { PurchaseOrder, Supplier } from '../../../types';
 import { PaymentMethod, PaymentType } from '../../../api/ordersApi';
@@ -27,6 +27,7 @@ interface Props {
   onPrint: () => void;
   onConfirm: () => void;
   onCancel: () => void;
+  onSubmit?: () => void;
   onCreateInvoice: () => void;
 }
 
@@ -42,6 +43,7 @@ export const DetailsModal: React.FC<Props> = ({
   onClose,
   onPrint,
   onConfirm,
+  onSubmit,
   onCancel,
   onCreateInvoice,
 }) => {
@@ -245,57 +247,54 @@ export const DetailsModal: React.FC<Props> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {order.status === 'draft' && (
-              <>
+            {!order.supplier_company_id &&
+              ['draft', 'returned_for_edit'].includes(order.status) &&
+              onSubmit && (
                 <button
-                  onClick={onCancel}
+                  type="button"
+                  onClick={onSubmit}
                   disabled={actionLoading}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg disabled:opacity-50"
                 >
-                  <XCircle className="w-4 h-4" /> إلغاء
+                  <Send className="w-4 h-4" /> إرسال للاعتماد
                 </button>
-                <button
-                  onClick={onConfirm}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> {actionLoading ? '...' : 'تأكيد واستلام'}
-                </button>
-              </>
-            )}
+              )}
 
             {order.status === 'pending_approval' && (
-              <>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg">
-                  <AlertCircle className="w-4 h-4" /> بانتظار موافقة المورد
-                </span>
-                <button
-                  onClick={onCancel}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg disabled:opacity-50"
-                >
-                  <XCircle className="w-4 h-4" /> سحب الطلب
-                </button>
-              </>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg">
+                <AlertCircle className="w-4 h-4" />
+                {order.supplier_company_id ? 'بانتظار موافقة المورد' : 'بانتظار الاعتماد المركزي'}
+              </span>
             )}
 
-            {order.status === 'approved' && (
-              <>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
-                  <CheckCircle2 className="w-4 h-4" /> وافق المورد — جاهز للاستلام
-                </span>
-                <button
-                  onClick={onConfirm}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> {actionLoading ? '...' : 'تأكيد واستلام المخزون'}
-                </button>
-              </>
+            {['draft', 'pending_approval', 'returned_for_edit', 'approved'].includes(order.status) && (
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={actionLoading}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg disabled:opacity-50"
+              >
+                <XCircle className="w-4 h-4" />
+                {order.status === 'pending_approval' ? 'سحب الطلب' : 'إلغاء'}
+              </button>
+            )}
+
+            {((!order.supplier_company_id && ['draft', 'approved'].includes(order.status)) ||
+              (order.supplier_company_id && order.status === 'approved')) && (
+              <button
+                type="button"
+                onClick={onConfirm}
+                disabled={actionLoading}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {actionLoading ? '...' : 'تأكيد واستلام المخزون'}
+              </button>
             )}
 
             {order.status === 'confirmed' && (
               <button
+                type="button"
                 onClick={onCreateInvoice}
                 disabled={actionLoading}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg disabled:opacity-50"

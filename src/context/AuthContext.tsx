@@ -101,7 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCompany(null);
   };
 
-  const isOwner = user?.roles?.includes('Owner') || false;
+  const isOwner = user?.roles?.some(r => r.name === 'Owner') || false;
 
   const hasPermission = (permissionCode: string): boolean => {
     if (!user) return false;

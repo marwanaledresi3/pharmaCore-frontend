@@ -9,9 +9,10 @@ import {
   FileText,
   Printer,
   Trash2,
-  Eye,
+  Eye,Send
 } from 'lucide-react';
 import { ordersApi } from '../api/ordersApi';
+import { salesOrdersApi } from '../api/salesOrdersApi';
 import { customersApi } from '../api/customersApi';
 import { productsApi } from '../api/productsApi';
 import { companyApi } from '../api/companyApi';
@@ -381,16 +382,39 @@ export const SalesOrdersPage: React.FC = () => {
     }
   };
 
+  
+  const handleSubmitOrder = async () => {
+    if (!selectedOrder) return;
+    setActionLoading(true);
+    try {
+      const res = await salesOrdersApi.submit(selectedOrder.id);
+      setIsDetailsOpen(false);
+      if (!res.auto_approved) {
+        alert('تم إرسال أمر البيع إلى مركز الموافقات للاعتماد.');
+      } else {
+        alert('تم اعتماد أمر البيع — يمكنك الآن تأكيده وصرف المخزون.');
+      }
+      loadData(pagination.page);
+    } catch (err: any) {
+      alert(err.message || 'فشل إرسال أمر البيع للاعتماد');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleConfirmOrder = async () => {
     if (!selectedOrder) return;
     if (!window.confirm('هل أنت متأكد من تأكيد أمر البيع؟ سيتم خصم الكميات من المخزون فورياً.')) return;
     setActionLoading(true);
     try {
-      await ordersApi.confirmSalesOrder(selectedOrder.id);
+      const res: any = await ordersApi.confirmSalesOrder(selectedOrder.id);
       setIsDetailsOpen(false);
+      if (res?.pending_approval) {
+        alert('أمر البيع يتطلب موافقة — تم إرساله إلى مركز الموافقات.');
+      }
       loadData(pagination.page);
     } catch (err: any) {
-      alert(err.message || 'فشل تأكيد أمر البيع (تحقق من توفر رصيد كافي في المخزون)');
+      alert(err.message || 'فشل تأكيد أمر البيع');
     } finally {
       setActionLoading(false);
     }
@@ -490,8 +514,12 @@ export const SalesOrdersPage: React.FC = () => {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
           >
-            <option value="all">جميع الحالات</option>
+           <option value="all">جميع الحالات</option>
             <option value="draft">المسودات (Draft)</option>
+            <option value="pending_approval">بانتظار الاعتماد</option>
+            <option value="approved">معتمد</option>
+            <option value="returned_for_edit">معاد للتعديل</option>
+            <option value="rejected">مرفوض</option>
             <option value="confirmed">المؤكدة (Confirmed)</option>
             <option value="invoiced">المفوترة (Invoiced)</option>
             <option value="cancelled">الملغاة (Cancelled)</option>
@@ -1056,27 +1084,44 @@ export const SalesOrdersPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2">
-                {selectedOrder.status === 'draft' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleCancelOrder}
-                      disabled={actionLoading}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition"
-                    >
-                      <XCircle className="w-4 h-4" />
-                      إلغاء الطلب
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmOrder}
-                      disabled={actionLoading}
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      {actionLoading ? 'جاري التأكيد...' : 'تأكيد وصرف المخزون'}
-                    </button>
-                  </>
+                {['draft', 'returned_for_edit'].includes(selectedOrder.status) && (
+                  <button
+                    type="button"
+                    onClick={handleSubmitOrder}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition"
+                  >
+                    <Send className="w-4 h-4" /> إرسال للاعتماد
+                  </button>
+                )}
+
+                {selectedOrder.status === 'pending_approval' && (
+                  <span className="px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg">
+                    بانتظار الاعتماد المركزي
+                  </span>
+                )}
+
+                {['draft', 'pending_approval', 'returned_for_edit', 'approved'].includes(selectedOrder.status) && (
+                  <button
+                    type="button"
+                    onClick={handleCancelOrder}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition"
+                  >
+                    <XCircle className="w-4 h-4" /> إلغاء الطلب
+                  </button>
+                )}
+
+                {['draft', 'approved'].includes(selectedOrder.status) && (
+                  <button
+                    type="button"
+                    onClick={handleConfirmOrder}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    {actionLoading ? 'جاري التأكيد...' : 'تأكيد وصرف المخزون'}
+                  </button>
                 )}
 
                 {selectedOrder.status === 'confirmed' && (

@@ -3,7 +3,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { cashRegistersApi, CashRegister } from '../../api/cashRegistersApi';
 
 interface CashRegisterSelectProps {
-  value: string | null;
+  value: string | null | undefined;
   onChange: (value: string | null, register?: CashRegister) => void;
   label?: string;
   branchId?: string | null;

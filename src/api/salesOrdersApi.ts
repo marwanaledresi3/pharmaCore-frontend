@@ -143,15 +143,32 @@ export const salesOrdersApi = {
    * تأكيد أمر بيع (يصرف المخزون).
    * POST /sales-orders/:id/confirm
    */
-  confirm: async (id: string): Promise<{
+  confirm: async (
+    id: string,
+    payload?: { bank_account_id?: string | null }
+  ): Promise<{
     id: string;
-    status: 'confirmed';
-    journal_entry_id: string;
-    total_cogs: number;
+    status: string;
+    pending_approval?: boolean;
+    journal_entry_id?: string;
+    total_cogs?: number;
   }> => {
-    return request(`/sales-orders/${id}/confirm`, { method: 'POST' });
+    return request(`/sales-orders/${id}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    });
   },
 
+  submit: async (id: string): Promise<{
+    id: string;
+    order_number: string;
+    status: string;
+    auto_approved: boolean;
+  }> => {
+    return request(`/sales-orders/${id}/submit`, { method: 'POST' });
+  },
+
+  
   /**
    * إلغاء أمر بيع.
    * POST /sales-orders/:id/cancel

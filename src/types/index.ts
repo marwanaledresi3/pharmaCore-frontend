@@ -247,6 +247,7 @@ export interface PurchaseOrder {
     | 'approved'
     | 'rejected'
     | 'confirmed'
+    | 'returned_for_edit'
     | 'cancelled';
   created_at?: string;
   items?: PurchaseOrderItem[];
@@ -332,7 +333,7 @@ export interface SalesOrder {
   subtotal: number | string;
   tax_total: number | string;
   total: number | string;
-  status: 'draft' | 'confirmed' | 'invoiced' | 'cancelled';
+  status: 'draft' | 'confirmed' | 'invoiced' | 'cancelled' | 'pending_approval' | 'returned_for_edit';
   created_at?: string;
   items?: SalesOrderItem[];
 
@@ -457,7 +458,7 @@ export interface Expense {
   payment_method?: 'cash' | 'bank' | 'cheque' | null;
   paid_amount: number;
   due_date?: string | null;
-  status: 'draft' | 'posted' | 'partial' | 'paid' | 'cancelled';
+  status: 'draft' | 'posted' | 'partial' | 'paid' | 'cancelled'| 'approved';
   journal_entry_id?: string | null;
   external_reference?: string | null;
   supplier_id?: string | null;
@@ -649,9 +650,9 @@ export interface DashboardReport {
   sales_today: { count: number; amount: string | number };
   sales_month: { count: number; amount: string | number };
   purchases_month: { count: number; amount: string | number };
-  receivables: string | number;
-  payables: string | number;
-  cash_balance: string | number;
+  receivables: { balance: string | number };
+  payables: { balance: string | number };
+  cash_balance: { balance: string | number };
   bank_balance: string | number;
   low_stock_count: number;
   expiring_batches_count: number;

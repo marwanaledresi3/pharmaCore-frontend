@@ -94,24 +94,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               title="مبيعات اليوم"
-              value={formatCurrency(data.salesToday?.amount)}
-              subtitle={`${data.salesToday?.count || 0} فاتورة تم إتمامها اليوم`}
+              value={formatCurrency(data.sales_today?.amount)}
+              subtitle={`${data.sales_today?.count || 0} فاتورة تم إتمامها اليوم`}
               icon={<TrendingUp className="w-5 h-5" />}
               color="emerald"
             />
 
             <StatCard
               title="مبيعات الشهر الحالي"
-              value={formatCurrency(data.salesMonth?.amount)}
-              subtitle={`${data.salesMonth?.count || 0} فاتورة خلال الشهر`}
+              value={formatCurrency(data.sales_month?.amount)}
+              subtitle={`${data.sales_month?.count || 0} فاتورة خلال الشهر`}
               icon={<ShoppingCart className="w-5 h-5" />}
               color="blue"
             />
 
             <StatCard
               title="مشتريات الشهر"
-              value={formatCurrency(data.purchasesMonth?.amount)}
-              subtitle={`${data.purchasesMonth?.count || 0} فاتورة توريد`}
+              value={formatCurrency(data.purchases_month?.amount)}
+              subtitle={`${data.purchases_month?.count || 0} فاتورة توريد`}
               icon={<ShoppingBag className="w-5 h-5" />}
               color="indigo"
             />
@@ -137,7 +137,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
             <StatCard
               title="رصيد الصندوق النقدي"
-              value={formatCurrency(data.cashBalance?.balance)}
+              value={formatCurrency(data.cash_balance?.balance)}
               subtitle="السيولة المتاحة في الخزينة"
               icon={<CreditCard className="w-5 h-5" />}
               color="emerald"
@@ -145,18 +145,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
             <StatCard
               title="تنبيهات نواقص المخزون"
-              value={`${data.lowStockCount?.count || 0} صنف`}
+              value={`${data.low_stock_count || 0} صنف`}
               subtitle="أصناف وصلت إلى الحد الأدنى للطلب"
               icon={<AlertTriangle className="w-5 h-5" />}
-              color={Number(data.lowStockCount?.count) > 0 ? 'rose' : 'slate'}
+              color={Number(data.low_stock_count) > 0 ? 'rose' : 'slate'}
             />
 
             <StatCard
               title="أدوية قريبة الانتهاء"
-              value={`${data.expiringCount?.count || 0} دفعة`}
+              value={`${data.expiring_batches_count || 0} دفعة`}
               subtitle="تنتهي صلاحيتها خلال 90 يوماً"
               icon={<Clock className="w-5 h-5" />}
-              color={Number(data.expiringCount?.count) > 0 ? 'amber' : 'slate'}
+              color={Number(data.expiring_batches_count) > 0 ? 'amber' : 'slate'}
             />
           </div>
 

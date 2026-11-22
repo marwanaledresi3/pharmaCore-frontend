@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import {
   Settings, Building2, DollarSign, Ruler, FileText, Package,
   Hash, CreditCard, Bell, Printer, Globe, Users, Shield,
-  BookOpen, UserPlus, Menu, X, UserCog,BarChart3,Landmark,Wallet
+  BookOpen, UserPlus, Menu, X, UserCog,BarChart3,Landmark,Wallet,CheckSquare
 } from 'lucide-react';
 
 // الأقسام — كل قسم له id + label + icon + component
@@ -35,12 +35,15 @@ import { HRReportsSection } from './sections/HRReportsSection';
 import { FixedAssetsSection } from './sections/FixedAssetsSection';
 
 import { CustodySettingsSection } from './sections/CustodySettingsSection';
+import { TreasurySettingsSection } from './sections/TreasurySettingsSection';
+import { ApprovalsSettingsSection } from './sections/ApprovalsSettingsSection';
+
 export type SettingsSection =
   | 'company' | 'currency' | 'units' | 'invoicing' | 'inventory'
   | 'numbering' | 'payments' | 'notifications' | 'printing'
   | 'localization' | 'partners' | 'security' | 'accounting' | 'portal'
   | 'hr-general' | 'hr-leaves' | 'hr-attendance' | 'hr-leave-balance' | 'hr-payroll' | 'hr-notifications' | 'hr-reports'
-  | 'fixed-assets' | 'custody';  
+  | 'fixed-assets' | 'custody'| 'treasury'| 'approvals';
 
 interface SectionDef {
   id: SettingsSection;
@@ -63,6 +66,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'payments',      label: 'المدفوعات',         icon: <CreditCard className="w-4 h-4" />, group: 'operations' },
   { id: 'partners',      label: 'الشركاء',           icon: <Users className="w-4 h-4" />,      group: 'operations' },
   { id: 'fixed-assets', label: 'الأصول الثابتة', icon: <Landmark className="w-4 h-4" />, group: 'operations' },
+{ id: 'treasury',      label: 'البنوك والصناديق',  icon: <Landmark className="w-4 h-4" />,   group: 'operations' },
 
   // ⬇️ HR — جديد
   { id: 'hr-general',       label: 'الإعدادات العامة',       icon: <UserCog className="w-4 h-4" />, group: 'hr' },
@@ -81,6 +85,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'security',      label: 'الأمان',            icon: <Shield className="w-4 h-4" />,     group: 'system' },
   { id: 'accounting',    label: 'المحاسبة',          icon: <BookOpen className="w-4 h-4" />,   group: 'system' },
   { id: 'portal',        label: 'بوابات الشركاء',    icon: <UserPlus className="w-4 h-4" />,   group: 'system' },
+  { id: 'approvals',     label: 'الموافقات والاعتمادات', icon: <CheckSquare className="w-4 h-4" />, group: 'system' },
 ];
 
 const GROUPS = {
@@ -122,6 +127,8 @@ export const SettingsLayout: React.FC = () => {
 
      case 'fixed-assets': return <FixedAssetsSection />;
      case 'custody':      return <CustodySettingsSection />;
+     case 'treasury':     return <TreasurySettingsSection />;
+     case 'approvals':    return <ApprovalsSettingsSection />;
 
       default:              return <CompanyProfileSection />;
     }

@@ -339,7 +339,9 @@ export const UsersPage: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredUsers.map((u) => {
-                      const isOwnerUser = u.role === 'owner' || u.user_type === 'owner';
+                      const isOwnerUser =
+  (u.roles?.some(r => r.name === 'owner') ?? false) ||
+  u.user_type === 'owner';
                       const isSelf = u.id === currentUser?.id;
 
                       return (

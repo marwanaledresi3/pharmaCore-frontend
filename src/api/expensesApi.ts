@@ -16,6 +16,8 @@ export interface CreateExpensePayload {
   supplier_id?: string;
   external_reference?: string;
   cash_register_id?: string | null;
+  bank_account_id?: string | null;
+  save_as_draft?: boolean;
 }
 
 export const expensesApi = {
@@ -42,6 +44,27 @@ export const expensesApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  submit: async (
+    id: string,
+    data?: { bank_account_id?: string | null }
+  ): Promise<Expense> => {
+    return request<Expense>(`/expenses/${id}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  postApproved: async (
+    id: string,
+    data?: { bank_account_id?: string | null }
+  ): Promise<Expense> => {
+    return request<Expense>(`/expenses/${id}/post-approved`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    });
+  },
+  
   remove: async (id: string): Promise<void> => {
     await request(`/expenses/${id}`, { method: 'DELETE' });
   },
@@ -49,7 +72,8 @@ export const expensesApi = {
  pay: async (
   id: string,
   data: { amount?: number; method?: 'cash' | 'bank' | 'cheque'; payment_date?: string;
-      cash_register_id?: string | null; }
+      cash_register_id?: string | null; 
+    bank_account_id?: string | null; }
 ) => {
   return request<{
     id: string;

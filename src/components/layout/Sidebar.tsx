@@ -9,7 +9,7 @@ import {
   ClipboardCheck,
   PackageCheck,
   Wallet,
-  Landmark,UserCog
+  Landmark,UserCog,Clock, FileSpreadsheet, ReceiptText,GitBranch,CheckSquare
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersApi } from '../../api/ordersApi';
@@ -80,6 +80,9 @@ useEffect(() => {
     // Core
     { id: 'dashboard', label: 'لوحة التحكم', icon: <LayoutDashboard className="w-5 h-5" />, group: 'core' },
 
+    { id: 'approvals',          label: 'الموافقات والاعتمادات', icon: <CheckSquare className="w-5 h-5" />, permission: 'approvals.view',             group: 'core' },
+{ id: 'approval-workflows', label: 'مسارات الموافقات',     icon: <GitBranch className="w-5 h-5" />,   permission: 'approvals.workflows_manage', group: 'system' },
+
     // Operations
     { id: 'sales-orders', label: 'أوامر البيع', icon: <ShoppingCart className="w-5 h-5" />, permission: 'sales_orders.view', group: 'operations' },
     { id: 'purchase-orders', label: 'أوامر الشراء', icon: <ShoppingBag className="w-5 h-5" />, permission: 'purchase_orders.view', group: 'operations' },
@@ -116,6 +119,15 @@ useEffect(() => {
   permission: 'custody.read',
   group: 'finance',
 },
+{ id: 'treasury-dashboard',   label: 'لوحة البنوك والصناديق',  icon: <Landmark className="w-5 h-5" />,        permission: 'financial_reports.view',     group: 'finance' },
+    { id: 'bank-accounts',        label: 'الحسابات البنكية',       icon: <Landmark className="w-5 h-5" />,        permission: 'bank_accounts.view',         group: 'finance' },
+    { id: 'cash-registers',       label: 'الصناديق والتحويلات',    icon: <Wallet className="w-5 h-5" />,          permission: 'cash_registers.view',        group: 'finance' },
+    { id: 'cash-shifts',          label: 'ورديات الصناديق',       icon: <Clock className="w-5 h-5" />,           permission: 'cash_registers.view',        group: 'finance' },
+    { id: 'cash-statement',       label: 'كشف حساب الصندوق',      icon: <Landmark className="w-5 h-5" />,        permission: 'cash_registers.view',        group: 'finance' },
+    { id: 'payments',             label: 'سندات القبض والصرف',     icon: <CreditCard className="w-5 h-5" />,      permission: 'payments.view',              group: 'finance' },
+    { id: 'bank-transactions',    label: 'الحركات البنكية',        icon: <ReceiptText className="w-5 h-5" />,     permission: 'bank_transactions.view',     group: 'finance' },
+    { id: 'cheques',              label: 'الشيكات',                icon: <CreditCard className="w-5 h-5" />,      permission: 'cheques.view',               group: 'finance' },
+    { id: 'bank-reconciliations', label: 'التسوية البنكية',        icon: <FileSpreadsheet className="w-5 h-5" />, permission: 'bank_reconciliation.create', group: 'finance' },
     { id: 'documents', label: 'المستندات', icon: <FileText className="w-5 h-5" />, permission: 'documents.view', group: 'operations' },
     {
   id: 'stock-transfers',

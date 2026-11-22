@@ -38,6 +38,17 @@ import { FixedAssetsPage } from '../../pages/fixedAssets/FixedAssetsPage';
 
 import { CustodyAdvancesPage } from '../../pages/custody/CustodyAdvancesPage';
 
+
+import { TreasuryDashboardPage } from '../../pages/treasury/TreasuryDashboardPage';
+import { BankAccountsPage } from '../../pages/treasury/BankAccountsPage';
+import { CashShiftsPage } from '../../pages/treasury/CashShiftsPage';
+import { BankTransactionsPage } from '../../pages/treasury/BankTransactionsPage';
+import ChequesPage  from '../../pages/treasury/ChequesPage';
+import { BankReconciliationsPage } from '../../pages/treasury/BankReconciliationsPage';
+
+import { ApprovalsCenterPage } from '../../pages/approvals/ApprovalsCenterPage';
+import { ApprovalWorkflowsPage } from '../../pages/approvals/ApprovalWorkflowsPage';
+
 export const AppLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
@@ -68,6 +79,31 @@ export const AppLayout: React.FC = () => {
           return <CashRegistersPage />;
       case 'cash-statement':
           return <CashRegisterStatementPage />;
+
+      case 'treasury-dashboard':
+        return <TreasuryDashboardPage onNavigate={(tab) => setActiveTab(tab)} />;
+      case 'bank-accounts':
+        return <BankAccountsPage />;
+      case 'cash-registers':
+        return <CashRegistersPage />;
+      case 'cash-shifts':
+        return <CashShiftsPage />;
+      case 'cash-statement':
+        return <CashRegisterStatementPage />;
+      case 'payments':
+        return <PaymentsPage />;
+      case 'bank-transactions':
+        return <BankTransactionsPage />;
+      case 'cheques':
+        return <ChequesPage />;
+      case 'bank-reconciliations':
+        return <BankReconciliationsPage />;
+
+      case 'approvals':          
+        return <ApprovalsCenterPage />;
+      case 'approval-workflows': 
+        return <ApprovalWorkflowsPage />;
+
       case 'expenses':
         return <ExpensesPage />;
       case 'returns':

@@ -36,7 +36,7 @@ import { useAuth } from '../../context/AuthContext';
 import { pdfApi } from '../../api/pdfApi1';
 import { CreateOrderModal } from './CreateOrderModal';
 import { CatalogProduct, DraftItem } from './types';
-
+import { purchaseOrdersApi } from '../../api/purchaseOrdersApi';
 // ═══════════════════════════════════════════════════════════════════════════
 // Helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -207,7 +207,12 @@ export const PurchaseOrdersPage: React.FC = () => {
     (async () => {
       try {
         const res = await b2bApi.getCompanyStock(selectedSupplierId);
-        setCatalog(res || []);
+        setCatalog(
+  (res || []).map(p => ({
+    ...p,
+    barcode: p.barcode ?? undefined,
+  })) as CatalogProduct[]
+);
       } catch (err: any) {
         setCatalogError(err.message || 'فشل تحميل كتالوج المورد');
         setCatalog([]);
@@ -438,13 +443,35 @@ export const PurchaseOrdersPage: React.FC = () => {
     }
   };
 
+  const handleSubmitOrder = async () => {
+    if (!selectedOrder) return;
+    setActionLoading(true);
+    try {
+      const res = await purchaseOrdersApi.submit(selectedOrder.id);
+      setIsDetailsOpen(false);
+      if (!res.auto_approved) {
+        alert('تم إرسال أمر الشراء إلى مركز الموافقات للاعتماد.');
+      } else {
+        alert('تم اعتماد أمر الشراء — يمكنك الآن تأكيده وإضافته للمخزون.');
+      }
+      loadData(pagination.page);
+    } catch (err: any) {
+      alert(err.message || 'فشل إرسال أمر الشراء للاعتماد');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleConfirmOrder = async () => {
     if (!selectedOrder) return;
     if (!window.confirm('هل أنت متأكد من تأكيد أمر الشراء؟ سيتم إضافة الكميات للمخزون.')) return;
     setActionLoading(true);
     try {
-      await ordersApi.confirmPurchaseOrder(selectedOrder.id);
+      const res: any = await ordersApi.confirmPurchaseOrder(selectedOrder.id);
       setIsDetailsOpen(false);
+      if (res?.pending_approval) {
+        alert('أمر الشراء يتطلب موافقة — تم إرساله إلى مركز الموافقات.');
+      }
       loadData(pagination.page);
     } catch (err: any) {
       alert(err.message || 'فشل تأكيد أمر الشراء');
@@ -551,6 +578,8 @@ export const PurchaseOrdersPage: React.FC = () => {
             <option value="draft">المسودات</option>
             <option value="pending_approval">بانتظار الموافقة</option>
             <option value="approved">تمت الموافقة</option>
+            <option value="returned_for_edit">معاد للتعديل</option>
+            <option value="rejected">مرفوض</option>
             <option value="confirmed">المؤكدة</option>
             <option value="invoiced">المفوترة</option>
             <option value="cancelled">الملغاة</option>
