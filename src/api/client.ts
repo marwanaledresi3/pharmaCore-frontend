@@ -7,13 +7,13 @@ import { PaginatedResult, ValidationErrorDetail } from '../types';
 
 export class ApiError extends Error {
   status: number;
-  details?: ValidationErrorDetail[];
+  details?: ValidationErrorDetail[] | Record<string, any>;
   raw?: any;
 
   constructor(
     status: number,
     message: string,
-    details?: ValidationErrorDetail[],
+    details?: ValidationErrorDetail[] | Record<string, any>,
     raw?: any
   ) {
     super(message);
@@ -140,6 +140,7 @@ export interface RequestOptions extends RequestInit {
   params?: Record<string, any>;
   skipAuth?: boolean;
   timeoutMs?: number;
+  noCache?: boolean; 
 }
 
 export async function request<T = unknown>(
@@ -206,10 +207,11 @@ export async function request<T = unknown>(
   // ─── 4) fetch ────────────────────────────────────────────────────
   let response: Response;
   try {
-    response = await fetch(url, {
+           response = await fetch(url, {
       ...restOptions,
       headers,
       signal: controller.signal,
+      cache: restOptions.noCache ? 'no-store' : (restOptions.cache ?? 'default'),
     });
   } catch (err: any) {
     clearTimeout(timeoutId);
@@ -277,12 +279,18 @@ export async function request<T = unknown>(
   }
 
   // ─── 8) معالجة الأخطاء ──────────────────────────────────────────
+    // ─── 8) معالجة الأخطاء ──────────────────────────────────────────
   if (!response.ok || (json && json.success === false)) {
     const message =
       json?.message ||
       json?.detail ||
       `حدث خطأ برقم (${response.status})`;
-    const details = Array.isArray(json?.details) ? json.details : undefined;
+    // اسمح بـ details كمصفوفة أو كائن
+    const rawDetails = json?.details;
+    const details =
+      Array.isArray(rawDetails) || (rawDetails && typeof rawDetails === 'object')
+        ? rawDetails
+        : undefined;
     throw new ApiError(response.status, message, details, json);
   }
 

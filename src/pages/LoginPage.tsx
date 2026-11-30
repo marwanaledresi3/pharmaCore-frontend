@@ -1,6 +1,15 @@
 // pages/LoginPage.tsx
 import React, { useState, useEffect } from 'react';
-import { Eye, EyeOff, Lock, Mail, Pill, CheckCircle2, Briefcase } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Pill,
+  CheckCircle2,
+  Briefcase,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/authApi';
 import { ErrorAlert } from '../components/common/ErrorAlert';
@@ -15,30 +24,56 @@ interface PublicIndustry {
 }
 
 const FALLBACK_INDUSTRIES: PublicIndustry[] = [
-  { id: '', code: 'commercial', name: 'الشركات التجارية والتوزيع', description: 'إدارة المشتريات والمبيعات والمخازن والتوصيل' },
-  { id: '', code: 'manufacturing', name: 'الشركات الصناعية والتصنيع', description: 'قوائم المواد BOM، أوامر الإنتاج، المواد الخام، والجودة' },
-  { id: '', code: 'services', name: 'الشركات الخدمية', description: 'إدارة الخدمات، عقود العملاء، أوامر العمل، والفوترة الدورية' },
-  { id: '', code: 'contracting', name: 'شركات المقاولات والإنشاءات', description: 'المشاريع، جداول الكميات، المستخلصات، ومقاولو الباطن' },
-  { id: '', code: 'pharmacy', name: 'الصيدليات والمستودعات الطبية', description: 'إدارة الأدوية، الصلاحية، الدفعات، والكتالوج الطبي' },
+  {
+    id: '',
+    code: 'commercial',
+    name: 'الشركات التجارية والتوزيع',
+    description: 'إدارة المشتريات والمبيعات والمخازن والتوصيل',
+  },
+  {
+    id: '',
+    code: 'manufacturing',
+    name: 'الشركات الصناعية والتصنيع',
+    description: 'قوائم المواد BOM، أوامر الإنتاج، المواد الخام، والجودة',
+  },
+  {
+    id: '',
+    code: 'services',
+    name: 'الشركات الخدمية',
+    description: 'إدارة الخدمات، عقود العملاء، أوامر العمل، والفوترة الدورية',
+  },
+  {
+    id: '',
+    code: 'contracting',
+    name: 'شركات المقاولات والإنشاءات',
+    description: 'المشاريع، جداول الكميات، المستخلصات، ومقاولو الباطن',
+  },
+  {
+    id: '',
+    code: 'pharmacy',
+    name: 'الصيدليات والمستودعات الطبية',
+    description: 'إدارة الأدوية، الصلاحية، الدفعات، والكتالوج الطبي',
+  },
 ];
 
 export const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { login, setAuthFromProvisioning } = useAuth();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const searchParams = new URLSearchParams(window.location.search);
 
-  // Login form state
+  // Login
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Industries state
+  // Industries
   const [industries, setIndustries] = useState<PublicIndustry[]>(FALLBACK_INDUSTRIES);
   const [selectedIndustryCode, setSelectedIndustryCode] = useState<string>('commercial');
 
-  // Register company state
+  // Register
   const [companyName, setCompanyName] = useState('');
   const [companyNameEnglish, setCompanyNameEnglish] = useState('');
   const [currencyCode, setCurrencyCode] = useState('YER');
@@ -47,7 +82,6 @@ export const LoginPage: React.FC = () => {
   const [ownerName, setOwnerName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPassword, setOwnerPassword] = useState('');
-  const [regSuccess, setRegSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     authApi
@@ -59,7 +93,7 @@ export const LoginPage: React.FC = () => {
         }
       })
       .catch(() => {
-        /* keep fallback industries */
+        /* keep fallback */
       });
   }, []);
 
@@ -71,16 +105,17 @@ export const LoginPage: React.FC = () => {
       setError('يرجى إدخال البريد الإلكتروني وكلمة المرور');
       return;
     }
-
     setError(null);
     setIsLoading(true);
     try {
       await login(email.trim(), password);
 
+      // إذا لم يكن provisioning، نتحقق من redirect أو ننتقل إلى dashboard
       const redirect = searchParams.get('redirect');
       if (redirect && redirect.startsWith('/')) {
         window.location.href = redirect;
       }
+      // في حالة provisioning، ProtectedApp سيتولى التوجيه
     } catch (err: any) {
       setError(err.message || 'فشل تسجيل الدخول. تحقق من بيانات الدخول.');
     } finally {
@@ -94,16 +129,14 @@ export const LoginPage: React.FC = () => {
       setError('يرجى ملء جميع الحقول المطلوبة');
       return;
     }
-
     if (ownerPassword.length < 8) {
       setError('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
       return;
     }
-
     setError(null);
     setIsLoading(true);
     try {
-      await authApi.registerCompany({
+      const response = await authApi.registerCompany({
         company: {
           name: companyName.trim(),
           name_english: companyNameEnglish.trim(),
@@ -120,10 +153,20 @@ export const LoginPage: React.FC = () => {
         },
       });
 
-      setRegSuccess('تم إنشاء حساب الشركة وتفعيل وحدات النشاط بنجاح! يمكنك الآن تسجيل الدخول.');
-      setEmail(ownerEmail);
-      setPassword('');
-      setMode('login');
+      // حفظ الـ token في AuthContext
+      setAuthFromProvisioning(response.token, {
+        id: response.user.id,
+        company_id: response.user.company_id,
+        name: response.user.name,
+        email: response.user.email,
+        user_type: response.user.user_type,
+        is_active: response.user.is_active,
+        roles: [],
+        permissions: [],
+      });
+
+      // الانتقال إلى شاشة التجهيز
+      navigate(`/provisioning/${response.company.id}`, { replace: true });
     } catch (err: any) {
       setError(err.message || 'فشل تسجيل الشركة. يرجى المحاولة لاحقاً.');
     } finally {
@@ -137,7 +180,6 @@ export const LoginPage: React.FC = () => {
       className="flex min-h-screen items-center justify-center bg-radial from-slate-900 via-slate-950 to-slate-950 px-4 py-12 sm:px-6 lg:px-8 font-sans"
     >
       <div className="w-full max-w-md">
-        {/* Logo and Brand */}
         <div className="text-center mb-8">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 shadow-xl shadow-emerald-500/20 text-white font-black text-2xl">
             <Pill className="w-8 h-8" />
@@ -150,9 +192,7 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Card */}
         <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-8 shadow-2xl backdrop-blur-xl">
-          {/* Tabs */}
           <div className="flex border-b border-slate-800 pb-4 mb-6">
             <button
               type="button"
@@ -173,7 +213,6 @@ export const LoginPage: React.FC = () => {
               onClick={() => {
                 setMode('register');
                 setError(null);
-                setRegSuccess(null);
               }}
               className={`flex-1 text-center py-2 text-sm font-bold border-b-2 transition ${
                 mode === 'register'
@@ -184,13 +223,6 @@ export const LoginPage: React.FC = () => {
               تسجيل شركة جديدة
             </button>
           </div>
-
-          {regSuccess && (
-            <div className="mb-6 flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-400">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{regSuccess}</span>
-            </div>
-          )}
 
           {error && <ErrorAlert error={error} className="mb-6" />}
 
@@ -288,7 +320,6 @@ export const LoginPage: React.FC = () => {
                   />
                 </div>
 
-                {/* اختيار نوع النشاط التجاري */}
                 <div className="col-span-2">
                   <label className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 mb-1">
                     <Briefcase className="w-3.5 h-3.5" />
@@ -418,7 +449,6 @@ export const LoginPage: React.FC = () => {
           )}
         </div>
 
-        {/* Footer info */}
         <div className="mt-6 text-center text-xs text-slate-500">
           <p>ربط مباشر مع قاعدة بيانات PharmaCore الرسمية على السحابة</p>
         </div>

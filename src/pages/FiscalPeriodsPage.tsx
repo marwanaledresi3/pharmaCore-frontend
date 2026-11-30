@@ -96,7 +96,7 @@ export const FiscalPeriodsPage: React.FC = () => {
         name: name.trim(),
         start_date: startDate,
         end_date: endDate,
-        auto_generate_periods: autoGenerate,
+        generate_monthly_periods: autoGenerate,
       });
       setIsCreateOpen(false);
       setBannerSuccess(`تم إنشاء السنة المالية (${created.name}) بنجاح.`);
@@ -108,20 +108,26 @@ export const FiscalPeriodsPage: React.FC = () => {
     }
   };
 
-  const handlePeriodStatus = async (period: AccountingPeriod, nextStatus: AccountingPeriodStatus) => {
-    if (
-      nextStatus === 'closed' &&
-      !window.confirm(`إغلاق الفترة (${period.name}) نهائياً؟ لن يُسمح بالترحيل فيها.`)
-    ) {
-      return;
+  const handlePeriodStatus = async (
+  period: AccountingPeriod,
+  nextStatus: AccountingPeriodStatus
+) => {
+  try {
+    if (nextStatus === 'closed') {
+      await fiscalPeriodsApi.closePeriod(period.id);
+    } else {
+      await fiscalPeriodsApi.setPeriodStatus(
+        period.id,
+        nextStatus
+      );
     }
-    try {
-      await fiscalPeriodsApi.updatePeriodStatus(period.id, nextStatus);
-      if (selectedYear) await loadYears(selectedYear.id);
-    } catch (err: any) {
-      window.alert(err?.message || 'تعذر تحديث حالة الفترة');
-    }
-  };
+
+    // حدّث بيانات السنة بعد نجاح العملية
+    await loadYears(selectedYear?.id);
+  } catch (error) {
+    console.error('Period status error:', error);
+  }
+};
 
   const openCloseYearModal = async (fy: FiscalYear) => {
     setCloseError(null);
@@ -324,10 +330,17 @@ export const FiscalPeriodsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={async () => {
-                            const full = await fiscalPeriodsApi.generatePeriods(selectedYear.id);
-                            setSelectedYear(full);
-                            await loadYears(selectedYear.id);
-                          }}
+                              try {
+                                const updatedYear = await fiscalPeriodsApi.generatePeriods(
+                                  selectedYear.id
+                                );
+
+                                setSelectedYear(updatedYear);
+                                await loadYears(updatedYear.id);
+                              } catch (error) {
+                                console.error('Generate periods error:', error);
+                              }
+                            }}
                           className="px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 rounded-xl"
                         >
                           توليد الفترات الشهرية

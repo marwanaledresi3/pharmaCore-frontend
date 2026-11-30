@@ -86,6 +86,15 @@ export const fiscalPeriodsApi = {
     });
   },
 
+  generatePeriods(yearId: string): Promise<FiscalYear> {
+    return request<FiscalYear>(
+      `${BASE_URL}/${yearId}/generate-periods`,
+      {
+        method: 'POST',
+      }
+    );
+  },
+
   closeYear: async (
     yearId: string,
     payload?: { retained_earnings_account_id?: string | null }
@@ -110,7 +119,7 @@ export const fiscalPeriodsApi = {
 
   setPeriodStatus: async (
     periodId: string,
-    status: 'open' | 'locked'
+    status: 'open' |  'locked'
   ): Promise<AccountingPeriod> => {
     return request<AccountingPeriod>(`${BASE_URL}/periods/${periodId}/status`, {
       method: 'PATCH',

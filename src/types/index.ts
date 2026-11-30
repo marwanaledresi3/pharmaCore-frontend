@@ -1260,3 +1260,47 @@ export interface ValidationErrorDetail {
   field: string;
   message: string;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Provisioning
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type ProvisioningJobStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type ProvisioningStepStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+export interface ProvisioningStep {
+  key: string;
+  order: number;
+  label_ar: string;
+  status: ProvisioningStepStatus;
+  attempts: number;
+  last_error: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface ProvisioningProgress {
+  completed_steps: number;
+  total_steps: number;
+  percent: number;
+}
+
+export interface ProvisioningStatus {
+  job_id: string;
+  company_id: string;
+  status: ProvisioningJobStatus;
+  attempts: number;
+  max_attempts: number;
+  last_error: string | null;
+  next_retry_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  progress: ProvisioningProgress;
+  steps: ProvisioningStep[];
+}
+
+export interface ProvisioningSummary {
+  status: ProvisioningJobStatus;
+  job_id?: string;
+}

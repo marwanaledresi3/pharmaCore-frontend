@@ -1,74 +1,18 @@
-// import React from 'react';
-// import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-// import { AuthProvider, useAuth } from './context/AuthContext';
-// import { LoginPage } from './pages/LoginPage';
-// import { DeliveryConfirmPage } from './pages/DeliveryConfirmPage';
-// import { AppLayout } from './components/layout/AppLayout';
-// import { LoadingSpinner } from './components/common/LoadingSpinner';
-// import { WebSocketProvider } from './context/WebSocketContext';
-// import LandingPage from './pages/LandingPage';
-// const MainApp: React.FC = () => {
-//   const { isAuthenticated, isLoading } = useAuth();
-
-//   if (isLoading) {
-//     return (
-//       <div className="flex h-screen w-full items-center justify-center bg-slate-900" dir="rtl">
-//         <div className="text-center space-y-4">
-//           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 text-white font-black text-2xl shadow-lg">
-//             PH
-//           </div>
-//           <div>
-//             <h1 className="text-xl font-black text-white">PharmaCore ERP</h1>
-//             <p className="text-xs text-slate-400 mt-1">نظام إدارة سلاسل الإمداد وسوق B2B الدوائي</p>
-//           </div>
-//           <div className="pt-2">
-//             <LoadingSpinner message="جاري التحقق من جلسة العمل..." />
-//           </div>
-//         </div>
-//       </div>
-//     );
-//   }
-
-//   if (!isAuthenticated) return <LandingPage  />;
-
-//   return <AppLayout />;
-// };
-
-// export default function App() {
-//   return (
-//     <AuthProvider>
-//        <WebSocketProvider>
-//          <BrowserRouter>
-//         <Routes>
-//           {/* ✅ صفحة QR العامة — تعمل مع/بدون مصادقة */}
-//           <Route path="/deliveries/confirm" element={<DeliveryConfirmPage />} />
-
-//           {/* التطبيق الرئيسي (مصادقة + layout) */}
-//           <Route path="/*" element={<MainApp />} />
-
-//           {/* تحويل المسارات غير المعروفة */}
-//           <Route path="*" element={<Navigate to="/" replace />} />
-//         </Routes>
-//       </BrowserRouter>
-
-//        </WebSocketProvider>
-     
-//     </AuthProvider>
-//   );
-// }
-
-
+// App.tsx
 import React from 'react';
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
+  useNavigate,
 } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './pages/LoginPage';
+import { ProvisioningPage } from './pages/ProvisioningPage';
 import { DeliveryConfirmPage } from './pages/DeliveryConfirmPage';
+import { OnboardingWizardPage } from './pages/OnboardingWizardPage';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
 import { WebSocketProvider } from './context/WebSocketContext';
@@ -84,16 +28,12 @@ function FullScreenLoader() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 text-white font-black text-2xl shadow-lg">
           PH
         </div>
-
         <div>
-          <h1 className="text-xl font-black text-white">
-            PharmaCore ERP
-          </h1>
+          <h1 className="text-xl font-black text-white">PharmaCore ERP</h1>
           <p className="text-xs text-slate-400 mt-1">
             نظام إدارة سلاسل الإمداد وسوق B2B الدوائي
           </p>
         </div>
-
         <div className="pt-2">
           <LoadingSpinner message="جاري التحقق من جلسة العمل..." />
         </div>
@@ -102,31 +42,78 @@ function FullScreenLoader() {
   );
 }
 
-// حارس صفحة تسجيل الدخول
-function PublicOnlyRoute({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const { isAuthenticated, isLoading } = useAuth();
+function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading, needsOnboarding, isProvisioning, user } =
+    useAuth();
 
   if (isLoading) return <FullScreenLoader />;
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    if (isProvisioning && user?.company_id) {
+      return <Navigate to={`/provisioning/${user.company_id}`} replace />;
+    }
+    return (
+      <Navigate to={needsOnboarding ? '/onboarding' : '/dashboard'} replace />
+    );
   }
 
   return <>{children}</>;
 }
 
-// حارس التطبيق
-function ProtectedApp() {
-  const { isAuthenticated, isLoading } = useAuth();
+function OnboardingRoute() {
+  const { isAuthenticated, isLoading, isOwner, refreshUser, isProvisioning, user } =
+    useAuth();
+  const navigate = useNavigate();
 
   if (isLoading) return <FullScreenLoader />;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (isProvisioning && user?.company_id) {
+    return <Navigate to={`/provisioning/${user.company_id}`} replace />;
+  }
+
+  if (!isOwner) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  const handleFinish = async () => {
+    window.dispatchEvent(new Event('modules:updated'));
+    await refreshUser();
+    navigate('/dashboard', { replace: true });
+  };
+
+  return (
+    <OnboardingWizardPage
+      onCompleted={handleFinish}
+      onSkipped={handleFinish}
+    />
+  );
+}
+
+function ProtectedApp() {
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    needsOnboarding,
+    isProvisioning,
+  } = useAuth();
+
+  if (isLoading) return <FullScreenLoader />;
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (isProvisioning && user?.company_id) {
+    return <Navigate to={`/provisioning/${user.company_id}`} replace />;
+  }
+
+  if (needsOnboarding) {
+    return <Navigate to="/onboarding" replace />;
   }
 
   return <AppLayout />;
@@ -137,38 +124,29 @@ export default function App() {
     <AuthProvider>
       <WebSocketProvider>
         <BrowserRouter>
-            {/* صفحة تأكيد التسليم العامة */}
-           <Routes>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/deliveries/confirm" element={<DeliveryConfirmPage />} />
 
-  {/* الصفحة التعريفية العامة */}
-  <Route
-    path="/"
-    element={<LandingPage />}
-  />
+            <Route
+              path="/login"
+              element={
+                <PublicOnlyRoute>
+                  <LoginPage />
+                </PublicOnlyRoute>
+              }
+            />
 
-  {/* تأكيد التسليم - متاح للجميع */}
-  <Route
-    path="/deliveries/confirm"
-    element={<DeliveryConfirmPage />}
-  />
+            {/* شاشة التجهيز - محمية بالـ token */}
+            <Route
+              path="/provisioning/:companyId"
+              element={<ProvisioningPage />}
+            />
 
-  {/* تسجيل الدخول */}
-  <Route
-    path="/login"
-    element={
-      <PublicOnlyRoute>
-        <LoginPage />
-      </PublicOnlyRoute>
-    }
-  />
+            <Route path="/onboarding" element={<OnboardingRoute />} />
 
-  {/* جميع صفحات النظام التشغيلية محمية */}
-  <Route
-    path="/*"
-    element={<ProtectedApp />}
-  />
-
-</Routes>
+            <Route path="/*" element={<ProtectedApp />} />
+          </Routes>
         </BrowserRouter>
       </WebSocketProvider>
     </AuthProvider>
