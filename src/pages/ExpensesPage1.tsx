@@ -8,12 +8,16 @@ import {
   Download,
   XCircle,
   FileText,
-  Wallet,Send, CheckCircle2
+  Wallet,
+  Send,
+  CheckCircle2,
+  FolderKanban,
 } from 'lucide-react';
 import { expensesApi } from '../api/expensesApi';
 import { suppliersApi } from '../api/suppliersApi';
 import { accountsApi } from '../api/accountsApi';
 import { companyApi } from '../api/companyApi';
+import { projectsApi } from '../api/projectsApi';
 import { Expense, Supplier, Account, Currency, Pagination as PaginationType } from '../types';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/Badge';
@@ -43,6 +47,12 @@ const EXPENSE_CATEGORIES = [
 
 type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]['value'];
 
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
+
 const PAYMENT_TYPE_LABELS: Record<string, string> = {
   cash: 'نقداً', credit: 'آجل', partial: 'جزئي',
 };
@@ -63,6 +73,7 @@ export const ExpensesPage: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [pagination, setPagination] = useState<PaginationType>({ page: 1, limit: 15, total: 0 });
   const [categoryFilter, setCategoryFilter] = useState<'all' | ExpenseCategory>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -72,6 +83,7 @@ export const ExpensesPage: React.FC = () => {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [expenseAccounts, setExpenseAccounts] = useState<Account[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [refsError, setRefsError] = useState<string | null>(null);
 
   /* ---------- Create Modal ---------- */
@@ -82,6 +94,7 @@ export const ExpensesPage: React.FC = () => {
   const [expenseDate, setExpenseDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [category, setCategory] = useState<ExpenseCategory>('rent');
   const [expenseAccountId, setExpenseAccountId] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState<number | string>('');
@@ -111,10 +124,13 @@ export const ExpensesPage: React.FC = () => {
   const loadReferences = useCallback(async () => {
     setRefsError(null);
     try {
-      const [supRes, curRes, accRes] = await Promise.all([
+      const [supRes, curRes, accRes, projRes] = await Promise.all([
         suppliersApi.list({ is_active: true, limit: 200 }),
         companyApi.listCurrencies(),
         accountsApi.list(),
+        projectsApi?.listProjects
+          ? projectsApi.listProjects({ page:1, limit: 20  }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
       ]);
       setSuppliers(supRes.items || []);
       setCurrencies(curRes || []);
@@ -124,6 +140,11 @@ export const ExpensesPage: React.FC = () => {
         (a) => a.account_type === 'expense' && (!a.children || a.children.length === 0)
       );
       setExpenseAccounts(expAccs);
+
+      const projList = Array.isArray(projRes)
+        ? projRes
+        : (projRes as any)?.items || (projRes as any)?.data?.items || [];
+      setProjects(projList);
     } catch (err: any) {
       console.error('[refs] failed:', err);
       setRefsError('تعذر تحميل الحسابات والموردين والعملات. حاول التحديث.');
@@ -137,11 +158,12 @@ export const ExpensesPage: React.FC = () => {
       try {
         const res = await expensesApi.list({
           category: categoryFilter === 'all' ? undefined : categoryFilter,
+          project_id: projectFilter || undefined,
           date_from: dateFrom || undefined,
           date_to: dateTo || undefined,
           page,
           limit: 15,
-        });
+        } as any);
         setExpenses(res.items);
         setPagination(res.pagination);
       } catch (err: any) {
@@ -150,7 +172,7 @@ export const ExpensesPage: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [categoryFilter, dateFrom, dateTo]
+    [categoryFilter, projectFilter, dateFrom, dateTo]
   );
 
   useEffect(() => { loadReferences(); }, [loadReferences]);
@@ -167,6 +189,7 @@ export const ExpensesPage: React.FC = () => {
     setExpenseDate(new Date().toLocaleDateString('en-CA'));
     setCategory('rent');
     setExpenseAccountId('');
+    setProjectId(projectFilter || '');
     setSupplierId('');
     setDescription('');
     setAmount('');
@@ -227,6 +250,7 @@ export const ExpensesPage: React.FC = () => {
         expense_date: expenseDate,
         expense_category: category,
         expense_account_id: expenseAccountId,
+        project_id: projectId || undefined,
         supplier_id: supplierId || undefined,
         description: description.trim(),
         amount: amt,
@@ -239,7 +263,7 @@ export const ExpensesPage: React.FC = () => {
         due_date: paymentType !== 'cash' ? dueDate || undefined : undefined,
         external_reference: externalReference.trim() || undefined,
         save_as_draft: saveAsDraft,
-      });
+      } as any);
       setIsCreateOpen(false);
       await loadExpenses(1);
     } catch (err: any) {
@@ -292,10 +316,11 @@ export const ExpensesPage: React.FC = () => {
   };
 
   const handleExportCsv = () => {
-    const data = expenses.map((e) => ({
+    const data = expenses.map((e: any) => ({
       'رقم المصروف': e.expense_number,
       'التاريخ': e.expense_date ? String(e.expense_date).slice(0, 10) : '',
       'الفئة': EXPENSE_CATEGORIES.find((c) => c.value === e.expense_category)?.label || e.expense_category,
+      'المشروع': e.project_name || '',
       'البيان': e.description,
       'المورد': e.supplier_name || '',
       'المبلغ': Number(e.amount),
@@ -315,6 +340,17 @@ export const ExpensesPage: React.FC = () => {
 
   const categoryIcon = (cat: string) =>
     EXPENSE_CATEGORIES.find((c) => c.value === cat)?.icon || '📋';
+
+  const getProjectDisplay = (exp: any) => {
+    if (exp?.project_name) {
+      return exp.project_number ? `${exp.project_number} — ${exp.project_name}` : exp.project_name;
+    }
+    if (exp?.project_id) {
+      const found = projects.find((p) => p.id === exp.project_id);
+      return found ? (found.project_number ? `${found.project_number} — ${found.name}` : found.name) : null;
+    }
+    return null;
+  };
 
   /* ============================================================
    * Render
@@ -377,7 +413,24 @@ export const ExpensesPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {projects.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <FolderKanban className="w-4 h-4 text-slate-400" />
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white"
+              >
+                <option value="">كل المشاريع</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <span className="text-xs font-bold text-slate-600">من:</span>
           <input
             type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
@@ -420,6 +473,7 @@ export const ExpensesPage: React.FC = () => {
                     <th className="py-3 px-3">رقم المصروف</th>
                     <th className="py-3 px-3">التاريخ</th>
                     <th className="py-3 px-3">الفئة</th>
+                    <th className="py-3 px-3">المشروع</th>
                     <th className="py-3 px-3">البيان</th>
                     <th className="py-3 px-3">المورد</th>
                     <th className="py-3 px-3 text-center">المبلغ</th>
@@ -430,151 +484,163 @@ export const ExpensesPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {expenses.map((e) => (
-                    <tr key={e.id} className="hover:bg-slate-50/50 transition">
-                      <td className="py-3.5 px-3 font-mono font-bold text-slate-900">
-                        {e.expense_number}
-                        {e.external_reference && (
-                          <div className="text-[10px] text-slate-500 font-mono">
-                            ورقي: {e.external_reference}
+                  {expenses.map((e: any) => {
+                    const projLabel = getProjectDisplay(e);
+                    return (
+                      <tr key={e.id} className="hover:bg-slate-50/50 transition">
+                        <td className="py-3.5 px-3 font-mono font-bold text-slate-900">
+                          {e.expense_number}
+                          {e.external_reference && (
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              ورقي: {e.external_reference}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-600 font-mono">
+                          {e.expense_date ? String(e.expense_date).slice(0, 10) : '—'}
+                        </td>
+                        <td className="py-3.5 px-3">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            {categoryIcon(e.expense_category)} {categoryLabel(e.expense_category)}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
+                          {projLabel ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {projLabel}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-700 max-w-[230px] truncate" title={e.description}>
+                          {e.description || '—'}
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-600">
+                          {e.supplier_name || <span className="text-slate-400">—</span>}
+                        </td>
+                        <td className="py-3.5 px-3 text-center font-bold font-mono">
+                          {Number(e.amount || 0).toLocaleString()} {baseCurrency}
+                        </td>
+                        <td className="py-3.5 px-3 text-center font-mono text-emerald-700">
+                          {Number(e.paid_amount || 0).toLocaleString()}
+                        </td>
+                        <td className="py-3.5 px-3 text-center">
+                          <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                            {PAYMENT_TYPE_LABELS[e.payment_type] || e.payment_type}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 text-center">
+                          <StatusBadge status={e.status} />
+                        </td>
+                        <td className="py-3.5 px-3 text-left">
+                          <div className="flex items-center justify-end gap-1">
+                            {/* تفاصيل */}
+                            <button
+                              type="button"
+                              onClick={() => { setSelectedExpense(e); setIsDetailsOpen(true); }}
+                              title="تفاصيل"
+                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+
+                            {/* طباعة */}
+                            <button
+                              type="button"
+                              onClick={() => { setSelectedExpense(e); setIsPrintOpen(true); }}
+                              title="طباعة"
+                              className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+
+                            {/* PDF معاينة */}
+                            <button
+                              type="button"
+                              onClick={() => pdfApi.previewExpense(e.id)}
+                              title="عرض PDF"
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </button>
+
+                            {['draft', 'returned_for_edit'].includes(e.status) && (
+                              <button
+                                type="button"
+                                onClick={() => handleSubmitForApproval(e.id)}
+                                disabled={actionLoading}
+                                title="إرسال للاعتماد"
+                                className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-50"
+                              >
+                                <Send className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            {e.status === 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() => handlePostApproved(e.id)}
+                                disabled={actionLoading}
+                                title="ترحيل المصروف المعتمد"
+                                className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            {['draft', 'pending_approval', 'approved', 'rejected', 'returned_for_edit', 'posted', 'partial'].includes(e.status) && (
+                              <button
+                                type="button"
+                                onClick={() => handleCancel(e.id)}
+                                disabled={actionLoading}
+                                title="إلغاء"
+                                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg disabled:opacity-50"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            {/* PDF تحميل */}
+                            <button
+                              type="button"
+                              onClick={() => pdfApi.downloadExpensePdf(e.id, e.expense_number)}
+                              title="تحميل PDF"
+                              className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg"
+                            >
+                              <Download className="w-4 h-4" />
+                            </button>
+
+                            {/* دفع (للمصروفات غير النقدية فقط) */}
+                            {['posted', 'partial'].includes(e.status) && e.payment_type !== 'cash' && (
+                              <button
+                                type="button"
+                                onClick={() => setPayExpenseTarget(e)}
+                                disabled={actionLoading}
+                                title="تسجيل الدفع"
+                                className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg disabled:opacity-50"
+                              >
+                                <Wallet className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            {/* إلغاء (ما لم يكن مدفوعاً أو ملغى) */}
+                            {['draft', 'posted', 'partial'].includes(e.status) && (
+                              <button
+                                type="button"
+                                onClick={() => handleCancel(e.id)}
+                                disabled={actionLoading}
+                                title="إلغاء"
+                                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg disabled:opacity-50"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-3 text-slate-600 font-mono">
-                        {e.expense_date ? String(e.expense_date).slice(0, 10) : '—'}
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          {categoryIcon(e.expense_category)} {categoryLabel(e.expense_category)}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-3 text-slate-700 max-w-[250px] truncate" title={e.description}>
-                        {e.description || '—'}
-                      </td>
-                      <td className="py-3.5 px-3 text-slate-600">
-                        {e.supplier_name || <span className="text-slate-400">—</span>}
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-bold font-mono">
-                        {Number(e.amount || 0).toLocaleString()} {baseCurrency}
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-mono text-emerald-700">
-                        {Number(e.paid_amount || 0).toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
-                        <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-                          {PAYMENT_TYPE_LABELS[e.payment_type] || e.payment_type}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
-                        <StatusBadge status={e.status} />
-                      </td>
-                      <td className="py-3.5 px-3 text-left">
-                        <div className="flex items-center justify-end gap-1">
-                          {/* تفاصيل */}
-                          <button
-                            type="button"
-                            onClick={() => { setSelectedExpense(e); setIsDetailsOpen(true); }}
-                            title="تفاصيل"
-                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-
-                          {/* طباعة */}
-                          <button
-                            type="button"
-                            onClick={() => { setSelectedExpense(e); setIsPrintOpen(true); }}
-                            title="طباعة"
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-
-                          {/* PDF معاينة */}
-                          <button
-                            type="button"
-                            onClick={() => pdfApi.previewExpense(e.id)}
-                            title="عرض PDF"
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"
-                          >
-                            <FileText className="w-4 h-4" />
-                          </button>
-
-                          {['draft', 'returned_for_edit'].includes(e.status) && (
-    <button
-      type="button"
-      onClick={() => handleSubmitForApproval(e.id)}
-      disabled={actionLoading}
-      title="إرسال للاعتماد"
-      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-50"
-    >
-      <Send className="w-4 h-4" />
-    </button>
-  )}
-
-  {e.status === 'approved' && (
-    <button
-      type="button"
-      onClick={() => handlePostApproved(e.id)}
-      disabled={actionLoading}
-      title="ترحيل المصروف المعتمد"
-      className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50"
-    >
-      <CheckCircle2 className="w-4 h-4" />
-    </button>
-  )}
-
-  {['draft', 'pending_approval', 'approved', 'rejected', 'returned_for_edit', 'posted', 'partial'].includes(e.status) && (
-    <button
-      type="button"
-      onClick={() => handleCancel(e.id)}
-      disabled={actionLoading}
-      title="إلغاء"
-      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg disabled:opacity-50"
-    >
-      <XCircle className="w-4 h-4" />
-    </button>
-  )}
-
-                          {/* PDF تحميل */}
-                          <button
-                            type="button"
-                            onClick={() => pdfApi.downloadExpensePdf(e.id, e.expense_number)}
-                            title="تحميل PDF"
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg"
-                          >
-                            <Download className="w-4 h-4" />
-                          </button>
-
-                          {/* دفع (للمصروفات غير النقدية فقط) */}
-                          {['posted', 'partial'].includes(e.status) && e.payment_type !== 'cash' && (
-                            <button
-                              type="button"
-                              onClick={() => setPayExpenseTarget(e)}
-                              disabled={actionLoading}
-                              title="تسجيل الدفع"
-                              className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg disabled:opacity-50"
-                            >
-                              <Wallet className="w-4 h-4" />
-                            </button>
-                          )}
-
-                          {/* إلغاء (ما لم يكن مدفوعاً أو ملغى) */}
-                          {['draft', 'posted', 'partial'].includes(e.status) && (
-                            <button
-                              type="button"
-                              onClick={() => handleCancel(e.id)}
-                              disabled={actionLoading}
-                              title="إلغاء"
-                              className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg disabled:opacity-50"
-                            >
-                              <XCircle className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -642,6 +708,27 @@ export const ExpensesPage: React.FC = () => {
               ))}
             </select>
           </div>
+
+          {/* المشروع (اختياري) */}
+          {projects.length > 0 && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                المشروع <span className="text-slate-400 font-normal">(اختياري)</span>
+              </label>
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs"
+              >
+                <option value="">-- بدون مشروع --</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* المبلغ + العملة */}
           <div className="grid grid-cols-2 gap-3">
@@ -768,15 +855,14 @@ export const ExpensesPage: React.FC = () => {
           </div>
 
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-
             <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
-            <input
-              type="checkbox"
-              checked={saveAsDraft}
-              onChange={(e) => setSaveAsDraft(e.target.checked)}
-            />
-            حفظ كمسودة (دون إرسال للاعتماد أو ترحيل الآن)
-          </label>
+              <input
+                type="checkbox"
+                checked={saveAsDraft}
+                onChange={(e) => setSaveAsDraft(e.target.checked)}
+              />
+              حفظ كمسودة (دون إرسال للاعتماد أو ترحيل الآن)
+            </label>
             <button
               type="button" onClick={() => setIsCreateOpen(false)}
               className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
@@ -823,13 +909,19 @@ export const ExpensesPage: React.FC = () => {
                 <span className="text-slate-400 block mb-0.5">الحالة</span>
                 <StatusBadge status={selectedExpense.status} />
               </div>
-              <div className="col-span-2">
-                <span className="text-slate-400 block mb-0.5">البيان</span>
-                <span className="font-medium">{selectedExpense.description}</span>
+              <div>
+                <span className="text-slate-400 block mb-0.5">المشروع</span>
+                <span className="font-semibold text-slate-800">
+                  {getProjectDisplay(selectedExpense) || '—'}
+                </span>
               </div>
               <div>
                 <span className="text-slate-400 block mb-0.5">المورد</span>
                 <span>{selectedExpense.supplier_name || '—'}</span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-slate-400 block mb-0.5">البيان</span>
+                <span className="font-medium">{selectedExpense.description}</span>
               </div>
               <div>
                 <span className="text-slate-400 block mb-0.5">المبلغ</span>
@@ -930,12 +1022,15 @@ export const ExpensesPage: React.FC = () => {
               ? `مرجع: ${selectedExpense.external_reference}`
               : undefined
           }
-          currencyCode={selectedExpense.currency_code || baseCurrency}
+          currencyCode={(selectedExpense as any).currency_code || baseCurrency}
           company={company}
           items={[]}
           summary={[
             { label: 'البيان', value: selectedExpense.description || '—' },
             { label: 'الفئة', value: categoryLabel(selectedExpense.expense_category) },
+            ...(getProjectDisplay(selectedExpense)
+              ? [{ label: 'المشروع', value: getProjectDisplay(selectedExpense)! }]
+              : []),
             {
               label: 'نوع الدفع',
               value: PAYMENT_TYPE_LABELS[selectedExpense.payment_type] || selectedExpense.payment_type,

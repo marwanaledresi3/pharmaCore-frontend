@@ -1,9 +1,30 @@
 // pages/settings/SettingsLayout.tsx
 import React, { useState } from 'react';
 import {
-  Settings, Building2, DollarSign, Ruler, FileText, Package,
-  Hash, CreditCard, Bell, Printer, Globe, Users, Shield,
-  BookOpen, UserPlus, Menu, X, UserCog,BarChart3,Landmark,Wallet,CheckSquare
+  Settings,
+  Building2,
+  DollarSign,
+  Ruler,
+  FileText,
+  Package,
+  Hash,
+  CreditCard,
+  Bell,
+  Printer,
+  Globe,
+  Users,
+  Shield,
+  BookOpen,
+  UserPlus,
+  Menu,
+  X,
+  UserCog,
+  BarChart3,
+  Landmark,
+  Wallet,
+  CheckSquare,
+  Blocks,
+  Sliders,
 } from 'lucide-react';
 
 // الأقسام — كل قسم له id + label + icon + component
@@ -22,77 +43,100 @@ import { SecuritySection } from './sections/SecuritySection';
 import { AccountingSection } from './sections/AccountingSection';
 import { PortalSection } from './sections/PortalSection';
 
-// ⬇️ HR — جديد
+// HR
 import { HRGeneralSection } from './sections/HRGeneralSection';
-import { HRLeavesSection } from './sections/HRLeavesSection';       
-import { HRNotificationsSection } from './sections/HRNotificationsSection'; // ⬅️ جديد
+import { HRLeavesSection } from './sections/HRLeavesSection';
+import { HRNotificationsSection } from './sections/HRNotificationsSection';
 import { HRAttendanceSection } from './sections/HRAttendanceSection';
 import { HRLeaveBalanceSection } from './sections/HRLeaveBalanceSection';
 import { HRPayrollSection } from './sections/HRPayrollSection';
 import { HRReportsSection } from './sections/HRReportsSection';
 
-
 import { FixedAssetsSection } from './sections/FixedAssetsSection';
-
 import { CustodySettingsSection } from './sections/CustodySettingsSection';
 import { TreasurySettingsSection } from './sections/TreasurySettingsSection';
 import { ApprovalsSettingsSection } from './sections/ApprovalsSettingsSection';
+import IndustriesModulesSection from './sections/IndustrySettingsSection';
+import { UxGovernanceSection } from './sections/UxGovernanceSection';
 
 export type SettingsSection =
-  | 'company' | 'currency' | 'units' | 'invoicing' | 'inventory'
-  | 'numbering' | 'payments' | 'notifications' | 'printing'
-  | 'localization' | 'partners' | 'security' | 'accounting' | 'portal'
-  | 'hr-general' | 'hr-leaves' | 'hr-attendance' | 'hr-leave-balance' | 'hr-payroll' | 'hr-notifications' | 'hr-reports'
-  | 'fixed-assets' | 'custody'| 'treasury'| 'approvals';
+  | 'company'
+  | 'currency'
+  | 'units'
+  | 'invoicing'
+  | 'inventory'
+  | 'numbering'
+  | 'payments'
+  | 'notifications'
+  | 'printing'
+  | 'localization'
+  | 'partners'
+  | 'security'
+  | 'accounting'
+  | 'portal'
+  | 'preferences'
+  | 'hr-general'
+  | 'hr-leaves'
+  | 'hr-attendance'
+  | 'hr-leave-balance'
+  | 'hr-payroll'
+  | 'hr-notifications'
+  | 'hr-reports'
+  | 'fixed-assets'
+  | 'custody'
+  | 'treasury'
+  | 'approvals'
+  | 'modules';
 
 interface SectionDef {
   id: SettingsSection;
   label: string;
   icon: React.ReactNode;
-  group: 'general' | 'operations' | 'hr' | 'system';   // ⬅️ أضفنا 'hr'
+  group: 'general' | 'operations' | 'hr' | 'system';
 }
 
 const SECTIONS: SectionDef[] = [
   // عام
-  { id: 'company',       label: 'بيانات المنشأة',   icon: <Building2 className="w-4 h-4" />, group: 'general' },
-  { id: 'currency',      label: 'العملة الأساسية',  icon: <DollarSign className="w-4 h-4" />, group: 'general' },
-  { id: 'localization',  label: 'اللغة والتوطين',   icon: <Globe className="w-4 h-4" />,     group: 'general' },
+  { id: 'company',      label: 'بيانات المنشأة',          icon: <Building2 className="w-4 h-4" />,  group: 'general' },
+  { id: 'currency',     label: 'العملة الأساسية',         icon: <DollarSign className="w-4 h-4" />, group: 'general' },
+  { id: 'localization', label: 'اللغة والتوطين',          icon: <Globe className="w-4 h-4" />,      group: 'general' },
+  { id: 'preferences',  label: 'تفضيلات العرض والحوكمة', icon: <Sliders className="w-4 h-4" />,    group: 'general' },
 
   // العمليات
-  { id: 'invoicing',     label: 'الفواتير',          icon: <FileText className="w-4 h-4" />,  group: 'operations' },
-  { id: 'numbering',     label: 'الترقيم',           icon: <Hash className="w-4 h-4" />,      group: 'operations' },
-  { id: 'inventory',     label: 'المخزون',           icon: <Package className="w-4 h-4" />,   group: 'operations' },
-  { id: 'units',         label: 'وحدات القياس',      icon: <Ruler className="w-4 h-4" />,     group: 'operations' },
-  { id: 'payments',      label: 'المدفوعات',         icon: <CreditCard className="w-4 h-4" />, group: 'operations' },
-  { id: 'partners',      label: 'الشركاء',           icon: <Users className="w-4 h-4" />,      group: 'operations' },
-  { id: 'fixed-assets', label: 'الأصول الثابتة', icon: <Landmark className="w-4 h-4" />, group: 'operations' },
-{ id: 'treasury',      label: 'البنوك والصناديق',  icon: <Landmark className="w-4 h-4" />,   group: 'operations' },
+  { id: 'invoicing',    label: 'الفواتير',         icon: <FileText className="w-4 h-4" />,   group: 'operations' },
+  { id: 'numbering',    label: 'الترقيم',          icon: <Hash className="w-4 h-4" />,       group: 'operations' },
+  { id: 'inventory',    label: 'المخزون',          icon: <Package className="w-4 h-4" />,    group: 'operations' },
+  { id: 'units',        label: 'وحدات القياس',     icon: <Ruler className="w-4 h-4" />,      group: 'operations' },
+  { id: 'payments',     label: 'المدفوعات',        icon: <CreditCard className="w-4 h-4" />, group: 'operations' },
+  { id: 'partners',     label: 'الشركاء',          icon: <Users className="w-4 h-4" />,      group: 'operations' },
+  { id: 'fixed-assets', label: 'الأصول الثابتة',   icon: <Landmark className="w-4 h-4" />,   group: 'operations' },
+  { id: 'treasury',     label: 'البنوك والصناديق', icon: <Landmark className="w-4 h-4" />,   group: 'operations' },
 
-  // ⬇️ HR — جديد
-  { id: 'hr-general',       label: 'الإعدادات العامة',       icon: <UserCog className="w-4 h-4" />, group: 'hr' },
-  { id: 'hr-leaves',        label: 'الإجازات',               icon: <UserCog className="w-4 h-4" />, group: 'hr' },
-  { id: 'hr-attendance',    label: 'الحضور والدوام',         icon: <UserCog className="w-4 h-4" />, group: 'hr' },
-  { id: 'hr-leave-balance', label: 'أرصدة الإجازات',         icon: <UserCog className="w-4 h-4" />, group: 'hr' },
-  { id: 'hr-payroll',       label: 'الرواتب والتأمينات',     icon: <UserCog className="w-4 h-4" />, group: 'hr' },
-  { id: 'hr-notifications', label: 'إشعارات الموارد البشرية', icon: <UserCog className="w-4 h-4" />, group: 'hr' },
-  { id: 'hr-reports',       label: 'تقارير الموارد البشرية',  icon: <BarChart3 className="w-4 h-4" />, group: 'hr' },  // ⬅️ جديد
-  { id: 'custody',          label: 'العهد والسلف',           icon: <Wallet className="w-4 h-4" />,    group: 'hr' },
-  
+  // الموارد البشرية
+  { id: 'hr-general',       label: 'الإعدادات العامة',        icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
+  { id: 'hr-leaves',        label: 'الإجازات',                icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
+  { id: 'hr-attendance',    label: 'الحضور والدوام',          icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
+  { id: 'hr-leave-balance', label: 'أرصدة الإجازات',          icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
+  { id: 'hr-payroll',       label: 'الرواتب والتأمينات',      icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
+  { id: 'hr-notifications', label: 'إشعارات الموارد البشرية', icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
+  { id: 'hr-reports',       label: 'تقارير الموارد البشرية',  icon: <BarChart3 className="w-4 h-4" />, group: 'hr' },
+  { id: 'custody',          label: 'العهد والسلف',            icon: <Wallet className="w-4 h-4" />,    group: 'hr' },
 
-    // النظام
-  { id: 'notifications', label: 'الإشعارات',         icon: <Bell className="w-4 h-4" />,       group: 'system' },
-  { id: 'printing',      label: 'الطباعة والـ PDF',   icon: <Printer className="w-4 h-4" />,    group: 'system' },
-  { id: 'security',      label: 'الأمان',            icon: <Shield className="w-4 h-4" />,     group: 'system' },
-  { id: 'accounting',    label: 'المحاسبة',          icon: <BookOpen className="w-4 h-4" />,   group: 'system' },
-  { id: 'portal',        label: 'بوابات الشركاء',    icon: <UserPlus className="w-4 h-4" />,   group: 'system' },
+  // النظام
+  { id: 'notifications', label: 'الإشعارات',            icon: <Bell className="w-4 h-4" />,        group: 'system' },
+  { id: 'printing',      label: 'الطباعة والـ PDF',     icon: <Printer className="w-4 h-4" />,     group: 'system' },
+  { id: 'security',      label: 'الأمان',               icon: <Shield className="w-4 h-4" />,      group: 'system' },
+  { id: 'accounting',    label: 'المحاسبة',             icon: <BookOpen className="w-4 h-4" />,    group: 'system' },
+  { id: 'portal',        label: 'بوابات الشركاء',       icon: <UserPlus className="w-4 h-4" />,    group: 'system' },
   { id: 'approvals',     label: 'الموافقات والاعتمادات', icon: <CheckSquare className="w-4 h-4" />, group: 'system' },
+  { id: 'modules',       label: 'الأنشطة والوحدات',     icon: <Blocks className="w-4 h-4" />,      group: 'system' },
 ];
 
 const GROUPS = {
-  general:    { title: 'عام',              order: 1 },
-  operations: { title: 'العمليات',         order: 2 },
-  hr:         { title: 'الموارد البشرية',  order: 3 },   // ⬅️ جديد
-  system:     { title: 'النظام',           order: 4 },
+  general:    { title: 'عام',             order: 1 },
+  operations: { title: 'العمليات',        order: 2 },
+  hr:         { title: 'الموارد البشرية', order: 3 },
+  system:     { title: 'النظام',          order: 4 },
 } as const;
 
 export const SettingsLayout: React.FC = () => {
@@ -101,36 +145,38 @@ export const SettingsLayout: React.FC = () => {
 
   const renderSection = () => {
     switch (activeSection) {
-      case 'company':       return <CompanyProfileSection />;
-      case 'currency':      return <CurrencySection />;
-      case 'units':         return <UnitsSection />;
-      case 'invoicing':     return <InvoicingSection />;
-      case 'inventory':     return <InventorySection />;
-      case 'numbering':     return <NumberingSection />;
-      case 'payments':      return <PaymentsSection />;
-      case 'notifications': return <NotificationsSection />;
-      case 'printing':      return <PrintingSection />;
-      case 'localization':  return <LocalizationSection />;
-      case 'partners':      return <PartnersSection />;
-      case 'security':      return <SecuritySection />;
-      case 'accounting':    return <AccountingSection />;
-      case 'portal':        return <PortalSection />;
+      case 'company':          return <CompanyProfileSection />;
+      case 'currency':         return <CurrencySection />;
+      case 'units':            return <UnitsSection />;
+      case 'invoicing':        return <InvoicingSection />;
+      case 'inventory':        return <InventorySection />;
+      case 'numbering':        return <NumberingSection />;
+      case 'payments':         return <PaymentsSection />;
+      case 'notifications':    return <NotificationsSection />;
+      case 'printing':         return <PrintingSection />;
+      case 'localization':     return <LocalizationSection />;
+      case 'partners':         return <PartnersSection />;
+      case 'security':         return <SecuritySection />;
+      case 'accounting':       return <AccountingSection />;
+      case 'portal':           return <PortalSection />;
+      case 'preferences':      return <UxGovernanceSection />;
 
-      // ⬇️ HR — جديد
-     case 'hr-general':       return <HRGeneralSection />;
-     case 'hr-leaves':        return <HRLeavesSection />;           // ⬅️ جديد
-     case 'hr-attendance':    return <HRAttendanceSection />;
-     case 'hr-leave-balance': return <HRLeaveBalanceSection />;
-     case 'hr-payroll':       return <HRPayrollSection />;
-     case 'hr-notifications': return <HRNotificationsSection />;
-     case 'hr-reports':       return <HRReportsSection />;
+      // HR
+      case 'hr-general':       return <HRGeneralSection />;
+      case 'hr-leaves':        return <HRLeavesSection />;
+      case 'hr-attendance':    return <HRAttendanceSection />;
+      case 'hr-leave-balance': return <HRLeaveBalanceSection />;
+      case 'hr-payroll':       return <HRPayrollSection />;
+      case 'hr-notifications': return <HRNotificationsSection />;
+      case 'hr-reports':       return <HRReportsSection />;
 
-     case 'fixed-assets': return <FixedAssetsSection />;
-     case 'custody':      return <CustodySettingsSection />;
-     case 'treasury':     return <TreasurySettingsSection />;
-     case 'approvals':    return <ApprovalsSettingsSection />;
+      case 'fixed-assets':     return <FixedAssetsSection />;
+      case 'custody':          return <CustodySettingsSection />;
+      case 'treasury':         return <TreasurySettingsSection />;
+      case 'approvals':        return <ApprovalsSettingsSection />;
+      case 'modules':          return <IndustriesModulesSection />;
 
-      default:              return <CompanyProfileSection />;
+      default:                 return <CompanyProfileSection />;
     }
   };
 
@@ -170,7 +216,6 @@ export const SettingsLayout: React.FC = () => {
                     {item.icon}
                   </span>
                   <span className="flex-1 text-right">{item.label}</span>
-                  {/* ⬇️ شارة HR اختيارية — تظهر فقط في القسم العام */}
                   {item.group === 'hr' && !isActive && (
                     <span className="text-[9px] px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded font-bold">
                       HR

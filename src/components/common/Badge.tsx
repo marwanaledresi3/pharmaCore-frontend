@@ -45,8 +45,10 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case 'posted':
     case 'accepted':
     case 'active':
-    case 'closed':
     case 'collected':
+    case 'completed':
+    case 'delivered':
+    case 'passed':
       return <Badge variant="success">{getStatusLabel(status)}</Badge>;
     case 'partial':
     case 'pending':
@@ -55,6 +57,10 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case 'under_collection':
     case 'in_progress':
     case 'draft':
+    case 'returned_for_edit':
+    case 'locked':
+    case 'on_hold':
+    case 'suspended':
       return <Badge variant="warning">{getStatusLabel(status)}</Badge>;
     case 'unpaid':
     case 'cancelled':
@@ -62,6 +68,9 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case 'returned':
     case 'blocked':
     case 'inactive':
+    case 'failed':
+    case 'terminated':
+    case 'expired':
       return <Badge variant="danger">{getStatusLabel(status)}</Badge>;
     case 'invoiced':
     case 'approved':
@@ -69,9 +78,16 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case 'received':
     case 'issued':
     case 'deposited':
+    case 'released':
+    case 'dispatched':
+    case 'scheduled':
       return <Badge variant="info">{getStatusLabel(status)}</Badge>;
     case 'in_transit':
+    case 'closed':
+    case 'archived':
       return <Badge variant="secondary">{getStatusLabel(status)}</Badge>;
+    case 'not_started':
+    case 'skipped':
     default:
       return <Badge variant="default">{getStatusLabel(status)}</Badge>;
   }
@@ -89,12 +105,26 @@ function getStatusLabel(status: string): string {
     paid: 'مدفوع بالكامل',
     pending: 'قيد الانتظار',
     pending_approval: 'بانتظار الاعتماد',
+    returned_for_edit: 'معاد للتعديل',
     approved: 'معتمد',
+    released: 'مُطلق للتنفيذ',
+    dispatched: 'مُرسل',
+    delivered: 'مُسلّم',
+    completed: 'مكتمل',
+    archived: 'مؤرشف',
     in_transit: 'في الطريق',
     pending_review: 'بانتظار المراجعة',
     open: 'مفتوحة',
-    closed: 'مغلق ومعتمد',
-    in_progress: 'قيد المطابقة',
+    locked: 'مقفلة',
+    closed: 'مغلق',
+    in_progress: 'قيد التنفيذ',
+    on_hold: 'متوقف مؤقتاً',
+    suspended: 'معلق',
+    expired: 'منتهي',
+    skipped: 'تم تخطيه',
+    scheduled: 'مجدول',
+    not_started: 'لم يبدأ',
+    terminated: 'منتهي / مفسوخ',
     accepted: 'مقبول',
     rejected: 'مرفوض',
     blocked: 'محظور',
@@ -106,6 +136,8 @@ function getStatusLabel(status: string): string {
     under_collection: 'قيد التحصيل',
     collected: 'محصل / مصروف',
     returned: 'مرتجع',
+    passed: 'ناجح / مقبول',
+    failed: 'مرفوض / فاشل',
     sale: 'مبيعات',
     purchase: 'مشتريات',
     receive: 'سند قبض',

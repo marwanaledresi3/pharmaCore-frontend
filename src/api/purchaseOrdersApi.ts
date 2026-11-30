@@ -95,10 +95,8 @@ function buildPurchaseOrderItems(
 /**
  * يبني body إنشاء أمر الشراء.
  */
-// api/purchaseOrdersApi.ts — buildPurchaseOrderBody (محدّث)
-
 function buildPurchaseOrderBody(
-  raw: CreatePurchaseOrderPayload
+  raw: CreatePurchaseOrderPayload & { project_id?: string | null }
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     supplier_id: raw.supplier_id,
@@ -111,6 +109,11 @@ function buildPurchaseOrderBody(
   }
   if (raw.exchange_rate && Number(raw.exchange_rate) > 0) {
     body.exchange_rate = Number(raw.exchange_rate);
+  }
+
+  // ✅ Project
+  if (raw.project_id) {
+    body.project_id = raw.project_id;
   }
 
   // ✅ Payment
@@ -166,7 +169,9 @@ export const purchaseOrdersApi = {
     return request<PurchaseOrder>(`/purchase-orders/${id}`);
   },
 
-  create: async (raw: CreatePurchaseOrderPayload): Promise<PurchaseOrder> => {
+  create: async (
+    raw: CreatePurchaseOrderPayload & { project_id?: string | null }
+  ): Promise<PurchaseOrder> => {
     return request<PurchaseOrder>('/purchase-orders', {
       method: 'POST',
       body: JSON.stringify(buildPurchaseOrderBody(raw)),
@@ -188,7 +193,7 @@ export const purchaseOrdersApi = {
   }> => {
     return request(`/purchase-orders/${id}/submit`, { method: 'POST' });
   },
-  
+
   cancel: async (id: string): Promise<{ id: string; status: string }> => {
     return request(`/purchase-orders/${id}/cancel`, { method: 'POST' });
   },

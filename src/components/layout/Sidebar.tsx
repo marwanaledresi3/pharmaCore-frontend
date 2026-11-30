@@ -9,7 +9,9 @@ import {
   ClipboardCheck,
   PackageCheck,
   Wallet,
-  Landmark,UserCog,Clock, FileSpreadsheet, ReceiptText,GitBranch,CheckSquare
+  Landmark, UserCog, Clock, FileSpreadsheet, ReceiptText, GitBranch, CheckSquare,
+  FolderTree, CalendarRange, Factory, ClipboardList, Wrench, HardHat, PackageMinus,
+  Briefcase, TrendingUp
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersApi } from '../../api/ordersApi';
@@ -27,143 +29,113 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   permission?: string;
-  group: 'core' | 'operations' | 'finance' | 'b2b' | 'system';
+  module?: string;
+  group: 'core' | 'operations' | 'manufacturing' | 'projects' | 'services' | 'finance' | 'b2b' | 'system';
   badge?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   isOpen, onClose, activeTab, onSelectTab,
 }) => {
-  const { hasPermission, isOwner } = useAuth();
+  const { hasPermission, hasModule, isOwner } = useAuth();
+  const canViewOrders = isOwner || hasPermission('purchase_orders.view');
 
   /* ---------- incoming count badge ---------- */
   const [incomingCount, setIncomingCount] = useState(0);
-const { subscribe } = useWebSocket();
-  // helper: إعادة جلب العدد
-const loadCount = async () => {
-  try {
-    const res = await ordersApi.getIncomingPurchaseOrders({  });
-    setIncomingCount(res.items.length);
-  } catch {
-    /* silent */
-  }
-};
+  const { subscribe } = useWebSocket();
 
-// تحميل أولي
-useEffect(() => {
-  loadCount();
-}, []);
-
-// ← WebSocket — تحديث فوري عند إشعار يتعلق بأوامر الشراء
-useEffect(() => {
-  const unsubscribe = subscribe((msg) => {
-    if (msg.type === 'notification' && msg.data) {
-      const t = msg.data.type;
-      if (
-        t === 'purchase_order_incoming' ||
-        t === 'purchase_order_approved' ||
-        t === 'purchase_order_rejected' ||
-        t === 'purchase_order_confirmed' ||
-        t === 'purchase_order_cancelled'
-      ) {
-        // أعد جلب العدد (قد يكون زاد أو نقص)
-        loadCount();
-      }
+  const loadCount = async () => {
+    if (!canViewOrders) return;
+    try {
+      const res = await ordersApi.getIncomingPurchaseOrders({});
+      setIncomingCount(res.items.length);
+    } catch {
+      /* silent */
     }
-  });
-  return unsubscribe;
-}, [subscribe]);
-  
+  };
+
+  useEffect(() => {
+    loadCount();
+  }, [canViewOrders]);
+
+  useEffect(() => {
+    const unsubscribe = subscribe((msg) => {
+      if (msg.type === 'notification' && msg.data) {
+        const t = msg.data.type;
+        if (
+          t === 'purchase_order_incoming' ||
+          t === 'purchase_order_approved' ||
+          t === 'purchase_order_rejected' ||
+          t === 'purchase_order_confirmed' ||
+          t === 'purchase_order_cancelled'
+        ) {
+          loadCount();
+        }
+      }
+    });
+    return unsubscribe;
+  }, [subscribe, canViewOrders]);
 
   /* ---------- nav items ---------- */
   const navItems: NavItem[] = [
     // Core
     { id: 'dashboard', label: 'لوحة التحكم', icon: <LayoutDashboard className="w-5 h-5" />, group: 'core' },
+    { id: 'approvals', label: 'الموافقات والاعتمادات', icon: <CheckSquare className="w-5 h-5" />, permission: 'approvals.view', group: 'core' },
+    { id: 'approval-workflows', label: 'مسارات الموافقات', icon: <GitBranch className="w-5 h-5" />, permission: 'approvals.workflows_manage', group: 'system' },
 
-    { id: 'approvals',          label: 'الموافقات والاعتمادات', icon: <CheckSquare className="w-5 h-5" />, permission: 'approvals.view',             group: 'core' },
-{ id: 'approval-workflows', label: 'مسارات الموافقات',     icon: <GitBranch className="w-5 h-5" />,   permission: 'approvals.workflows_manage', group: 'system' },
+    // Manufacturing
+    { id: 'mfg-orders', label: 'أوامر الإنتاج', icon: <Factory className="w-5 h-5" />, permission: 'manufacturing.view', module: 'manufacturing', group: 'manufacturing' },
+    { id: 'mfg-boms', label: 'قوائم المواد BOM', icon: <ClipboardList className="w-5 h-5" />, permission: 'manufacturing.view', module: 'manufacturing', group: 'manufacturing' },
+    { id: 'mfg-work-centers', label: 'مراكز العمل', icon: <Wrench className="w-5 h-5" />, permission: 'manufacturing.view', module: 'manufacturing', group: 'manufacturing' },
+    { id: 'mfg-qc', label: 'مراقبة الجودة QC', icon: <ShieldCheck className="w-5 h-5" />, permission: 'manufacturing.view', module: 'manufacturing', group: 'manufacturing' },
 
-    // Operations
+    // Projects & Contracting
+    { id: 'projects-list', label: 'المشاريع والمقايسات', icon: <HardHat className="w-5 h-5" />, permission: 'projects.view', module: 'projects_contracting', group: 'projects' },
+    { id: 'projects-claims', label: 'مستخلصات العملاء', icon: <FileSpreadsheet className="w-5 h-5" />, permission: 'projects.view', module: 'projects_contracting', group: 'projects' },
+    { id: 'projects-subcontractors', label: 'مقاولو الباطن', icon: <Users className="w-5 h-5" />, permission: 'projects.view', module: 'projects_contracting', group: 'projects' },
+    { id: 'projects-materials', label: 'صرف مواد المواقع', icon: <PackageMinus className="w-5 h-5" />, permission: 'projects.view', module: 'projects_contracting', group: 'projects' },
+
+    // Services & Work Orders
+    { id: 'services-contracts', label: 'عقود الخدمات والفوترة', icon: <Briefcase className="w-5 h-5" />, permission: 'services.view', module: 'services', group: 'services' },
+    { id: 'services-work-orders', label: 'أوامر العمل والتذاكر', icon: <ClipboardCheck className="w-5 h-5" />, permission: 'services.view', module: 'services', group: 'services' },
+
+    // Operations & Inventory
     { id: 'sales-orders', label: 'أوامر البيع', icon: <ShoppingCart className="w-5 h-5" />, permission: 'sales_orders.view', group: 'operations' },
     { id: 'purchase-orders', label: 'أوامر الشراء', icon: <ShoppingBag className="w-5 h-5" />, permission: 'purchase_orders.view', group: 'operations' },
     { id: 'incoming-purchase-orders', label: 'الطلبات الواردة', icon: <ShoppingBag className="w-5 h-5" />, permission: 'purchase_orders.view', group: 'operations', badge: incomingCount },
     { id: 'invoices', label: 'الفواتير', icon: <FileText className="w-5 h-5" />, permission: 'invoices.view', group: 'operations' },
     { id: 'customers', label: 'العملاء', icon: <Users className="w-5 h-5" />, permission: 'customers.view', group: 'operations' },
     { id: 'suppliers', label: 'الموردون', icon: <Truck className="w-5 h-5" />, permission: 'suppliers.view', group: 'operations' },
-
-    // Inventory
     { id: 'products', label: 'الأدوية والمنتجات', icon: <Pill className="w-5 h-5" />, permission: 'products.view', group: 'operations' },
     { id: 'warehouses', label: 'المستودعات والدفعات', icon: <Warehouse className="w-5 h-5" />, permission: 'warehouses.view', group: 'operations' },
+    { id: 'documents', label: 'المستندات', icon: <FileText className="w-5 h-5" />, permission: 'documents.view', group: 'operations' },
+    { id: 'stock-transfers', label: 'أذون التحويل', icon: <ArrowLeftRight className="w-5 h-5" />, permission: 'stock_transfers.view', group: 'operations' },
+    { id: 'stock-adjustments', label: 'تسويات الجرد', icon: <ClipboardCheck className="w-5 h-5" />, permission: 'stock_adjustments.view', group: 'operations' },
+    { id: 'delivery-notes', label: 'مذكرات التسليم', icon: <Truck className="w-5 h-5" />, permission: 'delivery_notes.view', group: 'operations' },
+    { id: 'goods-receipts', label: 'أذون الاستلام', icon: <PackageCheck className="w-5 h-5" />, permission: 'goods_receipts.view', group: 'operations' },
+    { id: 'hr', label: 'الموارد البشرية', icon: <UserCog className="w-5 h-5" />, permission: 'employees.view', group: 'operations' },
 
     // Finance
     { id: 'payments', label: 'سندات القبض والصرف', icon: <CreditCard className="w-5 h-5" />, permission: 'payments.view', group: 'finance' },
-    {id: 'cash-registers', label: 'الصناديق والتحويلات', icon: <Wallet className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
-{ id: 'cash-statement', label: 'كشف حساب الصندوق', icon: <Landmark className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
-    { id: 'expenses',  label: 'المصروفات التشغيلية',icon: <Receipt className="w-5 h-5" />,  permission: 'expenses.view',group: 'finance',},
+    { id: 'cash-registers', label: 'الصناديق والتحويلات', icon: <Wallet className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
+    { id: 'cash-statement', label: 'كشف حساب الصندوق', icon: <Landmark className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
+    { id: 'expenses', label: 'المصروفات التشغيلية', icon: <Receipt className="w-5 h-5" />, permission: 'expenses.view', group: 'finance' },
     { id: 'returns', label: 'المرتجعات', icon: <RotateCcw className="w-5 h-5" />, permission: 'invoices.view', group: 'finance' },
     { id: 'accounts', label: 'شجرة الحسابات', icon: <BookOpen className="w-5 h-5" />, permission: 'accounts.view', group: 'finance' },
     { id: 'journal-entries', label: 'القيود اليومية', icon: <Scale className="w-5 h-5" />, permission: 'journal_entries.view', group: 'finance' },
+    { id: 'cost-centers', label: 'مراكز التكلفة', icon: <FolderTree className="w-5 h-5" />, permission: 'cost_centers.view', module: 'cost_centers', group: 'finance' },
+    { id: 'fiscal-periods', label: 'الفترات المالية', icon: <CalendarRange className="w-5 h-5" />, permission: 'fiscal_periods.view', group: 'finance' },
     { id: 'currencies', label: 'العملات والصرف', icon: <DollarSign className="w-5 h-5" />, group: 'finance' },
     { id: 'reports', label: 'التقارير والميزانيات', icon: <BarChart3 className="w-5 h-5" />, permission: 'reports.view_financial', group: 'finance' },
-    {
-  id: 'fixed-assets',
-  label: 'الأصول الثابتة',
-  icon: <Landmark className="w-5 h-5" />,
-  permission: 'fixed_assets.view',
-  group: 'finance',
-},
-{
-  id: 'custody-advances',
-  label: 'العهد والسلف',
-  icon: <Wallet className="w-5 h-5" />,
-  permission: 'custody.read',
-  group: 'finance',
-},
-{ id: 'treasury-dashboard',   label: 'لوحة البنوك والصناديق',  icon: <Landmark className="w-5 h-5" />,        permission: 'financial_reports.view',     group: 'finance' },
-    { id: 'bank-accounts',        label: 'الحسابات البنكية',       icon: <Landmark className="w-5 h-5" />,        permission: 'bank_accounts.view',         group: 'finance' },
-    { id: 'cash-registers',       label: 'الصناديق والتحويلات',    icon: <Wallet className="w-5 h-5" />,          permission: 'cash_registers.view',        group: 'finance' },
-    { id: 'cash-shifts',          label: 'ورديات الصناديق',       icon: <Clock className="w-5 h-5" />,           permission: 'cash_registers.view',        group: 'finance' },
-    { id: 'cash-statement',       label: 'كشف حساب الصندوق',      icon: <Landmark className="w-5 h-5" />,        permission: 'cash_registers.view',        group: 'finance' },
-    { id: 'payments',             label: 'سندات القبض والصرف',     icon: <CreditCard className="w-5 h-5" />,      permission: 'payments.view',              group: 'finance' },
-    { id: 'bank-transactions',    label: 'الحركات البنكية',        icon: <ReceiptText className="w-5 h-5" />,     permission: 'bank_transactions.view',     group: 'finance' },
-    { id: 'cheques',              label: 'الشيكات',                icon: <CreditCard className="w-5 h-5" />,      permission: 'cheques.view',               group: 'finance' },
-    { id: 'bank-reconciliations', label: 'التسوية البنكية',        icon: <FileSpreadsheet className="w-5 h-5" />, permission: 'bank_reconciliation.create', group: 'finance' },
-    { id: 'documents', label: 'المستندات', icon: <FileText className="w-5 h-5" />, permission: 'documents.view', group: 'operations' },
-    {
-  id: 'stock-transfers',
-  label: 'أذون التحويل',
-  icon: <ArrowLeftRight className="w-5 h-5" />,
-  permission: 'stock_transfers.view',
-  group: 'operations',
-},
-{
-  id: 'stock-adjustments',
-  label: 'تسويات الجرد',
-  icon: <ClipboardCheck className="w-5 h-5" />,
-  permission: 'stock_adjustments.view',
-  group: 'operations',
-},
-{
-  id: 'delivery-notes',
-  label: 'مذكرات التسليم',
-  icon: <Truck className="w-5 h-5" />,
-  permission: 'delivery_notes.view',
-  group: 'operations',
-},
-{
-  id: 'goods-receipts',
-  label: 'أذون الاستلام',
-  icon: <PackageCheck className="w-5 h-5" />,
-  permission: 'goods_receipts.view',
-  group: 'operations',
-},
-{ 
-  id: 'hr', 
-  label: 'الموارد البشرية', 
-  icon: <UserCog className="w-5 h-5" />, 
-  permission: 'employees.view', 
-  group: 'operations' 
-},
+    { id: 'fixed-assets', label: 'الأصول الثابتة', icon: <Landmark className="w-5 h-5" />, permission: 'fixed_assets.view', group: 'finance' },
+    { id: 'custody-advances', label: 'العهد والسلف', icon: <Wallet className="w-5 h-5" />, permission: 'custody.read', group: 'finance' },
+    { id: 'executive-analytics', label: 'التحليلات التنفيذية', icon: <TrendingUp className="w-5 h-5" />, group: 'finance' },
+    { id: 'treasury-dashboard', label: 'لوحة البنوك والصناديق', icon: <Landmark className="w-5 h-5" />, permission: 'financial_reports.view', group: 'finance' },
+    { id: 'bank-accounts', label: 'الحسابات البنكية', icon: <Landmark className="w-5 h-5" />, permission: 'bank_accounts.view', group: 'finance' },
+    { id: 'cash-shifts', label: 'ورديات الصناديق', icon: <Clock className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
+    { id: 'bank-transactions', label: 'الحركات البنكية', icon: <ReceiptText className="w-5 h-5" />, permission: 'bank_transactions.view', group: 'finance' },
+    { id: 'cheques', label: 'الشيكات', icon: <CreditCard className="w-5 h-5" />, permission: 'cheques.view', group: 'finance' },
+    { id: 'bank-reconciliations', label: 'التسوية البنكية', icon: <FileSpreadsheet className="w-5 h-5" />, permission: 'bank_reconciliation.create', group: 'finance' },
 
     // B2B
     { id: 'b2b', label: 'سوق B2B والشبكة', icon: <Network className="w-5 h-5" />, group: 'b2b' },
@@ -171,10 +143,11 @@ useEffect(() => {
     // System
     { id: 'users', label: 'المستخدمون والأدوار', icon: <ShieldCheck className="w-5 h-5" />, permission: 'users.view', group: 'system' },
     { id: 'settings', label: 'إعدادات المنشأة', icon: <Settings className="w-5 h-5" />, permission: 'companies.view', group: 'system' },
-    { id: 'branches', label: 'الفروع', icon: <Building2 />, permission: 'branches.view', group: 'system' },
+    { id: 'branches', label: 'الفروع', icon: <Building2 className="w-5 h-5" />, permission: 'branches.view', group: 'system' },
   ];
 
   const visibleItems = navItems.filter((item) => {
+    if (item.module && !hasModule(item.module)) return false;
     if (!item.permission) return true;
     if (isOwner) return true;
     return hasPermission(item.permission);
@@ -183,6 +156,9 @@ useEffect(() => {
   const groups = [
     { key: 'core', title: 'الرئيسية' },
     { key: 'operations', title: 'المبيعات والمخزون' },
+    { key: 'manufacturing', title: 'التصنيع والإنتاج' },
+    { key: 'projects', title: 'المشاريع والمقاولات' },
+    { key: 'services', title: 'الخدمات وعقود العمل' },
     { key: 'finance', title: 'المالية والمحاسبة' },
     { key: 'b2b', title: 'شبكة الأعمال B2B' },
     { key: 'system', title: 'إدارة النظام' },

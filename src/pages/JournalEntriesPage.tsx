@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Scale,
   Plus,
@@ -8,18 +8,75 @@ import {
   CheckCircle2,
   XCircle,
   Eye,
-  FileCheck,
+  FolderKanban,
 } from 'lucide-react';
+import { journalEntriesApi } from '../api/journalEntriesApi';
 import { accountsApi } from '../api/accountsApi';
-import { JournalEntry, Account, Pagination as PaginationType } from '../types';
+import { costCentersApi } from '../api/costCentersApi';
+import { projectsApi } from '../api/projectsApi';
+import { JournalEntry, Account, CostCenter, Pagination as PaginationType } from '../types';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ErrorAlert } from '../components/common/ErrorAlert';
 import { EmptyState } from '../components/common/EmptyState';
 import { Pagination } from '../components/common/Pagination';
-import { PrintPreviewModal, exportToCsv } from '../components/common/PrintPreviewModal';
+import { PrintPreviewModal } from '../components/common/PrintPreviewModal';
 import { useAuth } from '../context/AuthContext';
+
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
+
+const SOURCE_TYPE_LABELS: Record<string, string> = {
+  manual: 'يدوي',
+  adjustment: 'تسوية',
+  sales: 'مبيعات',
+  sales_invoice: 'فاتورة مبيعات',
+  sale_cogs: 'تكلفة مبيعات',
+  sales_payment: 'تحصيل مبيعات',
+  purchase: 'مشتريات',
+  purchase_invoice: 'فاتورة مشتريات',
+  purchase_payment: 'سداد مشتريات',
+  goods_receipt: 'استلام مخزني',
+  payment: 'سند دفع/قبض',
+  expense: 'مصروف',
+  sale_return: 'مرتجع مبيعات',
+  purchase_return: 'مرتجع مشتريات',
+  credit_note: 'إشعار دائن',
+  debit_note: 'إشعار مدين',
+  payroll: 'رواتب',
+  depreciation: 'إهلاك أصول',
+  asset_disposal: 'استبعاد أصل',
+  asset_purchase: 'شراء أصل',
+  asset_maintenance: 'صيانة أصل',
+  custody: 'عهدة',
+  custody_settlement: 'تسوية عهدة',
+  advance: 'سلفة',
+  advance_payment: 'سداد سلفة',
+  cash_transfer: 'تحويل نقدي',
+  cash_transfer_dispatch: 'إرسال تحويل نقدي',
+  cash_transfer_receipt: 'استلام تحويل نقدي',
+  bank_transaction: 'حركة بنكية',
+  bank_opening: 'رصيد افتتاحي بنكي',
+  cash_register_opening: 'رصيد افتتاحي صندوق',
+  cheque: 'شيك',
+  cash_shift_variance: 'فروق وردية صندوق',
+  bank_reconciliation: 'تسوية بنكية',
+  manufacturing: 'تصنيع',
+  production_order: 'أمر إنتاج',
+  material_issue: 'صرف مواد إنتاج',
+  production_receipt: 'استلام إنتاج',
+  scrap: 'سكراب / تالف',
+  service_contract: 'عقد خدمة',
+  work_order: 'أمر عمل',
+  project_cost: 'تكلفة مشروع',
+  progress_claim: 'مستخلص',
+  subcontractor_bill: 'فاتورة مقاول باطن',
+  period_closing: 'إقفال فترة مالية',
+};
 
 export const JournalEntriesPage: React.FC = () => {
   const { company } = useAuth();
@@ -28,19 +85,27 @@ export const JournalEntriesPage: React.FC = () => {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [pagination, setPagination] = useState<PaginationType>({ page: 1, limit: 15, total: 0 });
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Postable accounts list for lines selection
+  // Postable accounts, cost centers & projects
   const [postableAccounts, setPostableAccounts] = useState<Account[]>([]);
+  const [costCenters, setCostCenters] = useState<CostCenter[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [tbCostCenterId, setTbCostCenterId] = useState<string>('');
+  const [tbProjectId, setTbProjectId] = useState<string>('');
 
   // Create Modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [entryDate, setEntryDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [description, setDescription] = useState('قيد تسوية يدوي');
   const [lines, setLines] = useState<
     Array<{
       account_id: string;
+      cost_center_id: string;
       debit: number;
       credit: number;
       description: string;
@@ -63,41 +128,76 @@ export const JournalEntriesPage: React.FC = () => {
   const [trialBalanceData, setTrialBalanceData] = useState<any[]>([]);
   const [tbLoading, setTbLoading] = useState(false);
 
-  const loadData = async (page = 1) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const statusParam =
-        statusFilter === 'all' ? undefined : (statusFilter as 'draft' | 'posted');
+  const loadData = useCallback(
+    async (page = 1) => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const statusParam = statusFilter === 'all' ? undefined : statusFilter;
+        const sourceParam = sourceFilter === 'all' ? undefined : sourceFilter;
 
-      const [entriesRes, accountsRes] = await Promise.all([
-        accountsApi.listJournalEntries({ status: statusParam, page, limit: 15 }),
-        accountsApi.listPostable(),
-      ]);
+        const [entriesRes, accountsRes, ccRes, projRes] = await Promise.all([
+          journalEntriesApi.list({
+            status: statusParam,
+            source_type: sourceParam,
+            project_id: projectFilter || undefined,
+            page,
+            limit: 15,
+          } as any),
+          accountsApi.listPostable(),
+          costCentersApi.list({ is_active: true, is_postable: true }).catch(() => []),
+          projectsApi?.listProjects
+            ? projectsApi.listProjects({ page, limit: 20  }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
 
-      setEntries(entriesRes.items);
-      setPagination(entriesRes.pagination);
-      setPostableAccounts(accountsRes);
-    } catch (err: any) {
-      setError(err.message || 'فشل تحميل القيود اليومية');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+        setEntries(entriesRes.items);
+        setPagination(entriesRes.pagination);
+        setPostableAccounts(accountsRes);
+        setCostCenters(Array.isArray(ccRes) ? ccRes : (ccRes as any)?.items || []);
+
+        if (projRes) {
+          const projList = Array.isArray(projRes)
+            ? projRes
+            : (projRes as any)?.items || (projRes as any)?.data?.items || [];
+          setProjects(projList);
+        }
+      } catch (err: any) {
+        setError(err.message || 'فشل تحميل القيود اليومية');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [statusFilter, sourceFilter, projectFilter]
+  );
 
   useEffect(() => {
     loadData(1);
-  }, [statusFilter]);
+  }, [loadData]);
+
+  const getProjectLabel = (item: any): string | null => {
+    if (item?.project_name) {
+      return item.project_number ? `${item.project_number} — ${item.project_name}` : item.project_name;
+    }
+    if (item?.project_id) {
+      const found = projects.find((p) => p.id === item.project_id);
+      if (found) {
+        return found.project_number ? `${found.project_number} — ${found.name}` : found.name;
+      }
+    }
+    return null;
+  };
 
   const openCreateModal = () => {
     const acc1 = postableAccounts[0]?.id || '';
     const acc2 = postableAccounts[1]?.id || acc1;
 
     setEntryDate(new Date().toISOString().slice(0, 10));
+    setSelectedProjectId(projectFilter || '');
     setDescription('قيد تسوية يدوي');
     setLines([
-      { account_id: acc1, debit: 1000, credit: 0, description: 'طرف مدين' },
-      { account_id: acc2, debit: 0, credit: 1000, description: 'طرف دائن' },
+      { account_id: acc1, cost_center_id: '', debit: 1000, credit: 0, description: 'طرف مدين' },
+      { account_id: acc2, cost_center_id: '', debit: 0, credit: 1000, description: 'طرف دائن' },
     ]);
     setFormError(null);
     setIsCreateOpen(true);
@@ -107,7 +207,7 @@ export const JournalEntriesPage: React.FC = () => {
     const firstAcc = postableAccounts[0]?.id || '';
     setLines((prev) => [
       ...prev,
-      { account_id: firstAcc, debit: 0, credit: 0, description: '' },
+      { account_id: firstAcc, cost_center_id: '', debit: 0, credit: 0, description: '' },
     ]);
   };
 
@@ -135,11 +235,18 @@ export const JournalEntriesPage: React.FC = () => {
     setFormLoading(true);
     setFormError(null);
     try {
-      await accountsApi.createJournalEntry({
+      await journalEntriesApi.create({
         entry_date: entryDate,
+        project_id: selectedProjectId || null,
         description,
-        lines,
-      });
+        lines: lines.map((l) => ({
+          account_id: l.account_id,
+          cost_center_id: l.cost_center_id || null,
+          debit: Number(l.debit) || 0,
+          credit: Number(l.credit) || 0,
+          description: l.description,
+        })),
+      } as any);
       setIsCreateOpen(false);
       loadData(1);
     } catch (err: any) {
@@ -153,7 +260,7 @@ export const JournalEntriesPage: React.FC = () => {
     setSelectedEntry(entry);
     setIsDetailsOpen(true);
     try {
-      const detailed = await accountsApi.getJournalEntry(entry.id);
+      const detailed = await journalEntriesApi.getOne(entry.id);
       setSelectedEntry(detailed);
     } catch {
       //
@@ -165,7 +272,7 @@ export const JournalEntriesPage: React.FC = () => {
     if (!window.confirm('هل أنت متأكد من ترحيل القيد إلى دفاتر الأستاذ نهائياً؟')) return;
     setActionLoading(true);
     try {
-      await accountsApi.postJournalEntry(selectedEntry.id);
+      await journalEntriesApi.post(selectedEntry.id);
       setIsDetailsOpen(false);
       loadData(pagination.page);
     } catch (err: any) {
@@ -180,7 +287,7 @@ export const JournalEntriesPage: React.FC = () => {
     if (!window.confirm('هل أنت متأكد من إلغاء ترحيل هذا القيد وإعادته كمسودة؟')) return;
     setActionLoading(true);
     try {
-      await accountsApi.unpostJournalEntry(selectedEntry.id);
+      await journalEntriesApi.unpost(selectedEntry.id);
       setIsDetailsOpen(false);
       loadData(pagination.page);
     } catch (err: any) {
@@ -193,24 +300,45 @@ export const JournalEntriesPage: React.FC = () => {
   const handleDeleteEntry = async (id: string) => {
     if (!window.confirm('هل أنت متأكد من حذف هذا القيد؟')) return;
     try {
-      await accountsApi.deleteJournalEntry(id);
+      await journalEntriesApi.delete(id);
       loadData(pagination.page);
     } catch (err: any) {
       alert(err.message || 'فشل حذف القيد (لا يمكن حذف القيود المرحّلة)');
     }
   };
 
-  const openTrialBalanceModal = async () => {
-    setIsTbOpen(true);
+  const fetchTrialBalance = async (costCenterId: string, projectId: string = tbProjectId) => {
     setTbLoading(true);
     try {
-      const res = await accountsApi.getTrialBalance();
+      const res = await journalEntriesApi.getTrialBalance({
+        cost_center_id: costCenterId || undefined,
+        project_id: projectId || undefined,
+      } as any);
       setTrialBalanceData(Array.isArray(res) ? res : []);
     } catch {
       setTrialBalanceData([]);
     } finally {
       setTbLoading(false);
     }
+  };
+
+  const openTrialBalanceModal = async () => {
+    const initialProj = projectFilter || '';
+    setTbProjectId(initialProj);
+    setIsTbOpen(true);
+    await fetchTrialBalance(tbCostCenterId, initialProj);
+  };
+
+  const getCostCenterLabel = (line: any): string => {
+    if (line.cost_center_code && line.cost_center_name) {
+      return `${line.cost_center_code} - ${line.cost_center_name}`;
+    }
+    if (line.cost_center_name) return line.cost_center_name;
+    if (line.cost_center_id) {
+      const found = costCenters.find((c) => c.id === line.cost_center_id);
+      if (found) return `${found.code} - ${found.name}`;
+    }
+    return '-';
   };
 
   return (
@@ -220,7 +348,7 @@ export const JournalEntriesPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">سجل القيود اليومية</h1>
           <p className="text-xs text-slate-500 mt-1">
-            إدارة القيود المالية الآلية واليدوية، ترحيل العمليات، وميزان المراجعة
+            إدارة القيود المالية الآلية واليدوية، مراكز التكلفة والمشاريع، ترحيل العمليات، وميزان المراجعة
           </p>
         </div>
 
@@ -245,18 +373,55 @@ export const JournalEntriesPage: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-600">الحالة:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
-          >
-            <option value="all">جميع القيود</option>
-            <option value="posted">القيود المرحّلة فقط</option>
-            <option value="draft">المسودات غير المرحّلة</option>
-          </select>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-600">الحالة:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="all">جميع القيود</option>
+              <option value="posted">القيود المرحّلة فقط</option>
+              <option value="pending_approval">بانتظار الاعتماد</option>
+              <option value="draft">المسودات غير المرحّلة</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-600">المصدر:</span>
+            <select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="all">جميع المصادر</option>
+              {Object.entries(SOURCE_TYPE_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {projects.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <FolderKanban className="w-4 h-4 text-slate-400" />
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">جميع المشاريع</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <button
@@ -279,7 +444,7 @@ export const JournalEntriesPage: React.FC = () => {
         ) : entries.length === 0 ? (
           <EmptyState
             title="لا توجد قيود مسجلة"
-            description="يتم توليد القيود تلقائياً عند تأكيد المبيعات والمشتريات، أو يمكنك إنشاء قيد يدوي."
+            description="يتم توليد القيود تلقائياً عند العمليات المالية والتصنيع، أو يمكنك إنشاء قيد يدوي."
             icon={<Scale className="w-8 h-8" />}
           />
         ) : (
@@ -291,6 +456,7 @@ export const JournalEntriesPage: React.FC = () => {
                     <th className="py-3 px-4">رقم القيد</th>
                     <th className="py-3 px-4">التاريخ</th>
                     <th className="py-3 px-4">البيان والشرح</th>
+                    <th className="py-3 px-4">المشروع</th>
                     <th className="py-3 px-4 text-center">المصدر</th>
                     <th className="py-3 px-4 text-center">إجمالي المدين</th>
                     <th className="py-3 px-4 text-center">إجمالي الدائن</th>
@@ -299,53 +465,65 @@ export const JournalEntriesPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {entries.map((e) => (
-                    <tr key={e.id} className="hover:bg-slate-50/50 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
-                        #{e.entry_number}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 font-mono">
-                        {String(e.entry_date).slice(0, 10)}
-                      </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-800">{e.description}</td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-semibold">
-                          {e.source_type || 'يدوي'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-700">
-                        {Number(e.total_debit || 0).toLocaleString()} {baseCurrency}
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-mono font-bold text-slate-900">
-                        {Number(e.total_credit || 0).toLocaleString()} {baseCurrency}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <StatusBadge status={e.status} />
-                      </td>
-                      <td className="py-3.5 px-4 text-left">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openDetailsModal(e)}
-                            title="عرض أطراف القيد"
-                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          {e.status === 'draft' && (
+                  {entries.map((e: any) => {
+                    const projLabel = getProjectLabel(e);
+                    return (
+                      <tr key={e.id} className="hover:bg-slate-50/50 transition">
+                        <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                          #{e.entry_number_display || e.entry_number}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 font-mono">
+                          {String(e.entry_date).slice(0, 10)}
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-slate-800">{e.description}</td>
+                        <td className="py-3.5 px-4 text-slate-600 max-w-[160px] truncate" title={projLabel || undefined}>
+                          {projLabel ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {projLabel}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-semibold">
+                            {SOURCE_TYPE_LABELS[e.source_type || 'manual'] || e.source_type || 'يدوي'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-700">
+                          {Number(e.total_debit || 0).toLocaleString()} {baseCurrency}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-mono font-bold text-slate-900">
+                          {Number(e.total_credit || 0).toLocaleString()} {baseCurrency}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <StatusBadge status={e.status} />
+                        </td>
+                        <td className="py-3.5 px-4 text-left">
+                          <div className="flex items-center justify-end gap-1">
                             <button
                               type="button"
-                              onClick={() => handleDeleteEntry(e.id)}
-                              title="حذف القيد"
-                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                              onClick={() => openDetailsModal(e)}
+                              title="عرض أطراف القيد"
+                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Eye className="w-4 h-4" />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {e.status === 'draft' && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteEntry(e.id)}
+                                title="حذف القيد"
+                                className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -356,10 +534,10 @@ export const JournalEntriesPage: React.FC = () => {
       </div>
 
       {/* Create Journal Entry Modal */}
-      <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="إنشاء قيد محاسبي يدوي" maxWidth="4xl">
+      <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="إنشاء قيد محاسبي يدوي" maxWidth="5xl">
         {formError && <ErrorAlert error={formError} className="mb-4" />}
         <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid grid-cols-1 ${projects.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">تاريخ القيد *</label>
               <input
@@ -370,6 +548,25 @@ export const JournalEntriesPage: React.FC = () => {
                 className="w-full rounded-xl border border-slate-300 p-2 text-xs font-mono"
               />
             </div>
+
+            {projects.length > 0 && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">المشروع (اختياري)</label>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 p-2 text-xs"
+                >
+                  <option value="">-- بدون مشروع --</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">بيان وشرح القيد *</label>
               <input
@@ -396,14 +593,15 @@ export const JournalEntriesPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
-                    <th className="p-2.5 min-w-[200px]">الحساب المالي</th>
-                    <th className="p-2.5 text-center w-32">مدين ({baseCurrency})</th>
-                    <th className="p-2.5 text-center w-32">دائن ({baseCurrency})</th>
-                    <th className="p-2.5">البيان الخاص بالطرف</th>
+                    <th className="p-2.5 min-w-[180px]">الحساب المالي</th>
+                    <th className="p-2.5 min-w-[150px]">مركز التكلفة</th>
+                    <th className="p-2.5 text-center w-28">مدين ({baseCurrency})</th>
+                    <th className="p-2.5 text-center w-28">دائن ({baseCurrency})</th>
+                    <th className="p-2.5 min-w-[140px]">البيان الخاص بالطرف</th>
                     <th className="p-2.5 w-8"></th>
                   </tr>
                 </thead>
@@ -420,6 +618,20 @@ export const JournalEntriesPage: React.FC = () => {
                           {postableAccounts.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.code} - {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="p-2">
+                        <select
+                          value={l.cost_center_id}
+                          onChange={(e) => updateLine(idx, 'cost_center_id', e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 p-1.5 text-xs"
+                        >
+                          <option value="">-- بدون مركز تكلفة --</option>
+                          {costCenters.map((cc) => (
+                            <option key={cc.id} value={cc.id}>
+                              {cc.code} - {cc.name}
                             </option>
                           ))}
                         </select>
@@ -471,8 +683,8 @@ export const JournalEntriesPage: React.FC = () => {
             </div>
 
             {/* Balance check indicator */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 mt-2 text-xs">
-              <div className="flex gap-4 font-mono font-bold">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 mt-2 text-xs">
+              <div className="flex flex-wrap gap-4 font-mono font-bold">
                 <span>
                   إجمالي المدين: <span className="text-emerald-700">{totalDebit.toFixed(2)}</span>
                 </span>
@@ -528,14 +740,28 @@ export const JournalEntriesPage: React.FC = () => {
         <Modal
           isOpen={isDetailsOpen}
           onClose={() => setIsDetailsOpen(false)}
-          title={`تفاصيل القيد المحاسبي: #${selectedEntry.entry_number}`}
-          maxWidth="4xl"
+          title={`تفاصيل القيد المحاسبي: #${selectedEntry.entry_number_display || selectedEntry.entry_number}`}
+          maxWidth="5xl"
         >
           <div className="space-y-6">
-            <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
               <div>
                 <span className="text-slate-400 block mb-0.5">البيان</span>
                 <span className="font-bold text-slate-900 text-sm">{selectedEntry.description}</span>
+              </div>
+              {getProjectLabel(selectedEntry) && (
+                <div>
+                  <span className="text-slate-400 block mb-0.5">المشروع</span>
+                  <span className="font-bold text-indigo-700 text-sm">
+                    {getProjectLabel(selectedEntry)}
+                  </span>
+                </div>
+              )}
+              <div>
+                <span className="text-slate-400 block mb-0.5">المصدر</span>
+                <span className="font-semibold text-slate-800">
+                  {SOURCE_TYPE_LABELS[selectedEntry.source_type || 'manual'] || selectedEntry.source_type || '-'}
+                </span>
               </div>
               <div>
                 <span className="text-slate-400 block mb-0.5">التاريخ</span>
@@ -549,12 +775,13 @@ export const JournalEntriesPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-2.5">رمز الحساب</th>
                     <th className="p-2.5">اسم الحساب</th>
+                    <th className="p-2.5">مركز التكلفة</th>
                     <th className="p-2.5 text-center">مدين</th>
                     <th className="p-2.5 text-center">دائن</th>
                     <th className="p-2.5">البيان</th>
@@ -565,6 +792,7 @@ export const JournalEntriesPage: React.FC = () => {
                     <tr key={idx}>
                       <td className="p-2.5 font-mono font-bold text-slate-800">{l.account_code}</td>
                       <td className="p-2.5 font-semibold text-slate-900">{l.account_name}</td>
+                      <td className="p-2.5 text-slate-600">{getCostCenterLabel(l)}</td>
                       <td className="p-2.5 text-center font-mono font-bold text-emerald-700">
                         {Number(l.debit || 0) > 0 ? Number(l.debit).toLocaleString() : '-'}
                       </td>
@@ -589,7 +817,7 @@ export const JournalEntriesPage: React.FC = () => {
               </button>
 
               <div className="flex items-center gap-2">
-                {selectedEntry.status === 'draft' ? (
+                {selectedEntry.status !== 'posted' ? (
                   <button
                     type="button"
                     onClick={handlePostEntry}
@@ -619,6 +847,52 @@ export const JournalEntriesPage: React.FC = () => {
       {/* Trial Balance Modal */}
       <Modal isOpen={isTbOpen} onClose={() => setIsTbOpen(false)} title="ميزان المراجعة المحاسبي" maxWidth="4xl">
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-700">مركز التكلفة:</span>
+                <select
+                  value={tbCostCenterId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setTbCostCenterId(nextId);
+                    fetchTrialBalance(nextId, tbProjectId);
+                  }}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="">جميع مراكز التكلفة</option>
+                  {costCenters.map((cc) => (
+                    <option key={cc.id} value={cc.id}>
+                      {cc.code} - {cc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {projects.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700">المشروع:</span>
+                  <select
+                    value={tbProjectId}
+                    onChange={(e) => {
+                      const nextProj = e.target.value;
+                      setTbProjectId(nextProj);
+                      fetchTrialBalance(tbCostCenterId, nextProj);
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="">جميع المشاريع</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+
           {tbLoading ? (
             <LoadingSpinner message="جاري احتساب ميزان المراجعة من كافة القيود المرحّلة..." />
           ) : trialBalanceData.length === 0 ? (
@@ -675,13 +949,16 @@ export const JournalEntriesPage: React.FC = () => {
           onClose={() => setIsPrintOpen(false)}
           title="سند قيد محاسبي يومي"
           documentType="قيد يومية"
-          documentNumber={selectedEntry.entry_number}
+          documentNumber={selectedEntry.entry_number_display || selectedEntry.entry_number}
           documentDate={String(selectedEntry.entry_date).slice(0, 10)}
           partyTitle="البيان والشرح"
           partyName={selectedEntry.description}
           currencyCode={baseCurrency}
           company={company}
           summary={[
+            ...(getProjectLabel(selectedEntry)
+              ? [{ label: 'المشروع', value: getProjectLabel(selectedEntry)! }]
+              : []),
             {
               label: 'إجمالي طرف المدين',
               value: Number(selectedEntry.total_debit || 0),

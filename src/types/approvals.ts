@@ -21,6 +21,14 @@ export type ApprovalDocumentType =
   | 'payroll_run'
   | 'leave_request'
   | 'employee_advance'
+  | 'bom'
+  | 'production_order'
+  | 'service_contract'
+  | 'work_order'
+  | 'project_budget'
+  | 'progress_claim'
+  | 'subcontractor_contract'
+  | 'subcontractor_bill'
   | 'custom';
 
 export const APPROVAL_DOCUMENT_TYPE_LABELS: Record<ApprovalDocumentType, string> = {
@@ -44,6 +52,14 @@ export const APPROVAL_DOCUMENT_TYPE_LABELS: Record<ApprovalDocumentType, string>
   payroll_run: 'مسير رواتب',
   leave_request: 'طلب إجازة',
   employee_advance: 'سلفة موظف',
+  bom: 'قائمة مواد (BOM)',
+  production_order: 'أمر إنتاج',
+  service_contract: 'عقد خدمة',
+  work_order: 'أمر عمل',
+  project_budget: 'أمر تغيير / موازنة مشروع',
+  progress_claim: 'مستخلص عميل',
+  subcontractor_contract: 'عقد مقاول باطن',
+  subcontractor_bill: 'مستخلص مقاول باطن',
   custom: 'طلب إداري خاص',
 };
 

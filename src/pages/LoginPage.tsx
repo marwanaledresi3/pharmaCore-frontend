@@ -1,21 +1,42 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, Building, User, ArrowLeft, Pill, CheckCircle2 } from 'lucide-react';
+// pages/LoginPage.tsx
+import React, { useState, useEffect } from 'react';
+import { Eye, EyeOff, Lock, Mail, Pill, CheckCircle2, Briefcase } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/authApi';
 import { ErrorAlert } from '../components/common/ErrorAlert';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { useSearchParams } from 'react-router-dom';
+
+interface PublicIndustry {
+  id: string;
+  code: string;
+  name: string;
+  name_en?: string;
+  description?: string;
+}
+
+const FALLBACK_INDUSTRIES: PublicIndustry[] = [
+  { id: '', code: 'commercial', name: 'الشركات التجارية والتوزيع', description: 'إدارة المشتريات والمبيعات والمخازن والتوصيل' },
+  { id: '', code: 'manufacturing', name: 'الشركات الصناعية والتصنيع', description: 'قوائم المواد BOM، أوامر الإنتاج، المواد الخام، والجودة' },
+  { id: '', code: 'services', name: 'الشركات الخدمية', description: 'إدارة الخدمات، عقود العملاء، أوامر العمل، والفوترة الدورية' },
+  { id: '', code: 'contracting', name: 'شركات المقاولات والإنشاءات', description: 'المشاريع، جداول الكميات، المستخلصات، ومقاولو الباطن' },
+  { id: '', code: 'pharmacy', name: 'الصيدليات والمستودعات الطبية', description: 'إدارة الأدوية، الصلاحية، الدفعات، والكتالوج الطبي' },
+];
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
-const searchParams = new URLSearchParams(window.location.search);
+  const searchParams = new URLSearchParams(window.location.search);
+
   // Login form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Industries state
+  const [industries, setIndustries] = useState<PublicIndustry[]>(FALLBACK_INDUSTRIES);
+  const [selectedIndustryCode, setSelectedIndustryCode] = useState<string>('commercial');
 
   // Register company state
   const [companyName, setCompanyName] = useState('');
@@ -28,30 +49,44 @@ const searchParams = new URLSearchParams(window.location.search);
   const [ownerPassword, setOwnerPassword] = useState('');
   const [regSuccess, setRegSuccess] = useState<string | null>(null);
 
+  useEffect(() => {
+    authApi
+      .getIndustries()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setIndustries(list);
+          setSelectedIndustryCode(list[0].code);
+        }
+      })
+      .catch(() => {
+        /* keep fallback industries */
+      });
+  }, []);
+
+  const selectedIndustryObj = industries.find((i) => i.code === selectedIndustryCode);
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!email || !password) {
-    setError('يرجى إدخال البريد الإلكتروني وكلمة المرور');
-    return;
-  }
+    e.preventDefault();
+    if (!email || !password) {
+      setError('يرجى إدخال البريد الإلكتروني وكلمة المرور');
+      return;
+    }
 
-  setError(null);
-  setIsLoading(true);
-  try {
-    await login(email.trim(), password);
+    setError(null);
+    setIsLoading(true);
+    try {
+      await login(email.trim(), password);
 
-    // ← أضف: بعد نجاح الدخول، تحقق من ?redirect=
-    // استبدل في handleLoginSubmit:
-const redirect = searchParams.get('redirect');
-if (redirect && redirect.startsWith('/')) {
-  window.location.href = redirect;
-}
-  } catch (err: any) {
-    setError(err.message || 'فشل تسجيل الدخول. تحقق من بيانات الدخول.');
-  } finally {
-    setIsLoading(false);
-  }
-};
+      const redirect = searchParams.get('redirect');
+      if (redirect && redirect.startsWith('/')) {
+        window.location.href = redirect;
+      }
+    } catch (err: any) {
+      setError(err.message || 'فشل تسجيل الدخول. تحقق من بيانات الدخول.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +110,8 @@ if (redirect && redirect.startsWith('/')) {
           currency_code: currencyCode.trim().toUpperCase(),
           tax_number: taxNumber.trim() || undefined,
           address: companyAddress.trim() || undefined,
+          industry_id: selectedIndustryObj?.id || undefined,
+          industry_code: selectedIndustryCode || 'commercial',
         },
         owner: {
           name: ownerName.trim(),
@@ -83,7 +120,7 @@ if (redirect && redirect.startsWith('/')) {
         },
       });
 
-      setRegSuccess('تم إنشاء حساب الشركة بنجاح! يمكنك الآن تسجيل الدخول.');
+      setRegSuccess('تم إنشاء حساب الشركة وتفعيل وحدات النشاط بنجاح! يمكنك الآن تسجيل الدخول.');
       setEmail(ownerEmail);
       setPassword('');
       setMode('login');
@@ -109,7 +146,7 @@ if (redirect && redirect.startsWith('/')) {
             PharmaCore ERP
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            النظام الصيدلاني لإدارة المبيعات، المخزون، والربط التجاري B2B
+            نظام تخطيط موارد المؤسسات المتكامل لجميع القطاعات
           </p>
         </div>
 
@@ -226,29 +263,54 @@ if (redirect && redirect.startsWith('/')) {
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    اسم الشركة / الصيدلية *
+                    اسم الشركة / المنشأة *
                   </label>
                   <input
                     type="text"
                     required
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="مثال: صيدلية الأمل المركزية"
+                    placeholder="مثال: شركة الأمل للتجارة / المقاولات"
                     className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    اسم الشركة بالانجليزية / الصيدلية *
+                    اسم الشركة بالإنجليزية *
                   </label>
                   <input
                     type="text"
                     required
                     value={companyNameEnglish}
                     onChange={(e) => setCompanyNameEnglish(e.target.value)}
-                    placeholder="مثال: Al-Amal Central Pharmacy"
+                    placeholder="مثال: Al-Amal Trading Co."
                     className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                   />
+                </div>
+
+                {/* اختيار نوع النشاط التجاري */}
+                <div className="col-span-2">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 mb-1">
+                    <Briefcase className="w-3.5 h-3.5" />
+                    نوع النشاط / القطاع التجاري *
+                  </label>
+                  <select
+                    required
+                    value={selectedIndustryCode}
+                    onChange={(e) => setSelectedIndustryCode(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  >
+                    {industries.map((ind) => (
+                      <option key={ind.code} value={ind.code}>
+                        {ind.name}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedIndustryObj?.description && (
+                    <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
+                      {selectedIndustryObj.description}
+                    </p>
+                  )}
                 </div>
 
                 <div>

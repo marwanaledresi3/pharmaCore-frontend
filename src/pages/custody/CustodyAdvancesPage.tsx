@@ -9,8 +9,10 @@ import {
   XCircle,
   Receipt,
   Eye,
+  FolderKanban,
 } from 'lucide-react';
 import { custodyApi } from '../../api/custodyApi';
+import { projectsApi } from '../../api/projectsApi';
 import type {
   CustodyType,
   Custody,
@@ -22,6 +24,12 @@ import type {
 } from '../../types/custody';
 
 type MainTab = 'custodies' | 'advances';
+
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
 
 const CUSTODY_STATUS: Record<CustodyStatus, { label: string; cls: string }> = {
   open: { label: 'مفتوحة', cls: 'bg-emerald-100 text-emerald-800' },
@@ -55,6 +63,7 @@ export const CustodyAdvancesPage: React.FC = () => {
   const [tab, setTab] = useState<MainTab>('custodies');
 
   const [types, setTypes] = useState<CustodyType[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [custodies, setCustodies] = useState<Custody[]>([]);
   const [advances, setAdvances] = useState<EmployeeAdvance[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,12 +73,14 @@ export const CustodyAdvancesPage: React.FC = () => {
   // Filters
   const [custodyStatus, setCustodyStatus] = useState<string>('');
   const [advanceStatus, setAdvanceStatus] = useState<string>('');
+  const [projectFilter, setProjectFilter] = useState<string>('');
 
   // Create Custody modal
   const [showNewCustody, setShowNewCustody] = useState(false);
   const [custodyForm, setCustodyForm] = useState({
     custody_type_id: '',
     holder_employee_id: '',
+    project_id: '',
     amount: '',
     issued_date: new Date().toISOString().slice(0, 10),
     due_date: '',
@@ -93,6 +104,7 @@ export const CustodyAdvancesPage: React.FC = () => {
   const [showNewAdvance, setShowNewAdvance] = useState(false);
   const [advanceForm, setAdvanceForm] = useState({
     employee_id: '',
+    project_id: '',
     advance_type: 'salary_advance' as AdvanceType,
     amount: '',
     installments_count: '1',
@@ -105,6 +117,19 @@ export const CustodyAdvancesPage: React.FC = () => {
   // Advance Details & Installments modal
   const [detailAdvance, setDetailAdvance] = useState<EmployeeAdvance | null>(null);
 
+  const loadProjects = useCallback(async () => {
+    if (!projectsApi?.listProjects) return;
+    try {
+      const res = await projectsApi.listProjects({ limit: 200 });
+      const list = Array.isArray(res)
+        ? res
+        : (res as any)?.items || (res as any)?.data?.items || [];
+      setProjects(list);
+    } catch {
+      // تجاهل الخطأ إذا لم تكن وحدة المشاريع مفعلة
+    }
+  }, []);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -113,12 +138,14 @@ export const CustodyAdvancesPage: React.FC = () => {
         custodyApi.listTypes(),
         custodyApi.listCustodies({
           status: (custodyStatus as CustodyStatus) || undefined,
+          project_id: projectFilter || undefined,
           limit: 50,
-        }),
+        } as any),
         custodyApi.listAdvances({
           status: (advanceStatus as AdvanceStatus) || undefined,
+          project_id: projectFilter || undefined,
           limit: 50,
-        }),
+        } as any),
       ]);
       setTypes(typesRes);
       setCustodies(custRes.items);
@@ -128,11 +155,26 @@ export const CustodyAdvancesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [custodyStatus, advanceStatus]);
+  }, [custodyStatus, advanceStatus, projectFilter]);
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  const getProjectDisplay = (item: any) => {
+    if (item?.project_name) {
+      return item.project_number ? `${item.project_number} — ${item.project_name}` : item.project_name;
+    }
+    if (item?.project_id) {
+      const found = projects.find((p) => p.id === item.project_id);
+      return found ? (found.project_number ? `${found.project_number} — ${found.name}` : found.name) : null;
+    }
+    return null;
+  };
 
   const handleCreateCustody = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,16 +184,18 @@ export const CustodyAdvancesPage: React.FC = () => {
       await custodyApi.createCustody({
         custody_type_id: custodyForm.custody_type_id,
         holder_employee_id: custodyForm.holder_employee_id.trim(),
+        project_id: custodyForm.project_id || null,
         amount: Number(custodyForm.amount || 0),
         issued_date: custodyForm.issued_date,
         due_date: custodyForm.due_date || null,
         description: custodyForm.description.trim() || null,
         notes: custodyForm.notes.trim() || null,
-      });
+      } as any);
       setShowNewCustody(false);
       setCustodyForm({
         custody_type_id: '',
         holder_employee_id: '',
+        project_id: '',
         amount: '',
         issued_date: new Date().toISOString().slice(0, 10),
         due_date: '',
@@ -202,6 +246,7 @@ export const CustodyAdvancesPage: React.FC = () => {
     try {
       await custodyApi.createAdvance({
         employee_id: advanceForm.employee_id.trim(),
+        project_id: advanceForm.project_id || null,
         advance_type: advanceForm.advance_type,
         amount: Number(advanceForm.amount),
         installments_count: Number(advanceForm.installments_count || 1),
@@ -211,10 +256,11 @@ export const CustodyAdvancesPage: React.FC = () => {
         request_date: advanceForm.request_date,
         first_installment_date: advanceForm.first_installment_date || null,
         notes: advanceForm.notes.trim() || null,
-      });
+      } as any);
       setShowNewAdvance(false);
       setAdvanceForm({
         employee_id: '',
+        project_id: '',
         advance_type: 'salary_advance',
         amount: '',
         installments_count: '1',
@@ -312,7 +358,10 @@ export const CustodyAdvancesPage: React.FC = () => {
           {tab === 'custodies' ? (
             <button
               type="button"
-              onClick={() => setShowNewCustody(true)}
+              onClick={() => {
+                setCustodyForm((prev) => ({ ...prev, project_id: projectFilter || '' }));
+                setShowNewCustody(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700"
             >
               <Plus className="w-4 h-4" />
@@ -321,7 +370,10 @@ export const CustodyAdvancesPage: React.FC = () => {
           ) : (
             <button
               type="button"
-              onClick={() => setShowNewAdvance(true)}
+              onClick={() => {
+                setAdvanceForm((prev) => ({ ...prev, project_id: projectFilter || '' }));
+                setShowNewAdvance(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700"
             >
               <Plus className="w-4 h-4" />
@@ -386,6 +438,24 @@ export const CustodyAdvancesPage: React.FC = () => {
                 </option>
               ))}
             </select>
+
+            {projects.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <FolderKanban className="w-4 h-4 text-slate-400" />
+                <select
+                  value={projectFilter}
+                  onChange={(e) => setProjectFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
+                >
+                  <option value="">كل المشاريع</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto rounded-2xl bg-white border border-slate-100 shadow-xs">
@@ -394,6 +464,7 @@ export const CustodyAdvancesPage: React.FC = () => {
                 <tr>
                   <th className="py-3 px-4">رقم العهدة</th>
                   <th className="py-3 px-4">النوع</th>
+                  <th className="py-3 px-4">المشروع</th>
                   <th className="py-3 px-4">المبلغ</th>
                   <th className="py-3 px-4">المسوى</th>
                   <th className="py-3 px-4">المتبقي</th>
@@ -403,17 +474,27 @@ export const CustodyAdvancesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {custodies.map((c) => {
-                  const st = CUSTODY_STATUS[c.status] || {
+                {custodies.map((c: any) => {
+                  const st = CUSTODY_STATUS[c.status as CustodyStatus] || {
                     label: c.status,
                     cls: 'bg-slate-100 text-slate-700',
                   };
                   const canAct = !['settled', 'cancelled'].includes(c.status);
+                  const projLabel = getProjectDisplay(c);
                   return (
                     <tr key={c.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-bold text-slate-900">{c.custody_number}</td>
                       <td className="py-3 px-4 text-slate-700">
                         {c.custody_type_name || '-'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        {projLabel ? (
+                          <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                            {projLabel}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-bold">{fmtMoney(c.amount)}</td>
                       <td className="py-3 px-4 text-slate-600">
@@ -464,7 +545,7 @@ export const CustodyAdvancesPage: React.FC = () => {
                 })}
                 {!loading && custodies.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                    <td colSpan={9} className="py-8 text-center text-slate-400">
                       لا توجد عهد مسجلة
                     </td>
                   </tr>
@@ -491,6 +572,24 @@ export const CustodyAdvancesPage: React.FC = () => {
                 </option>
               ))}
             </select>
+
+            {projects.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <FolderKanban className="w-4 h-4 text-slate-400" />
+                <select
+                  value={projectFilter}
+                  onChange={(e) => setProjectFilter(e.target.value)}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700"
+                >
+                  <option value="">كل المشاريع</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto rounded-2xl bg-white border border-slate-100 shadow-xs">
@@ -499,6 +598,7 @@ export const CustodyAdvancesPage: React.FC = () => {
                 <tr>
                   <th className="py-3 px-4">رقم السلفة</th>
                   <th className="py-3 px-4">النوع</th>
+                  <th className="py-3 px-4">المشروع</th>
                   <th className="py-3 px-4">المبلغ</th>
                   <th className="py-3 px-4">المسدد</th>
                   <th className="py-3 px-4">المتبقي</th>
@@ -508,16 +608,26 @@ export const CustodyAdvancesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {advances.map((a) => {
-                  const st = ADVANCE_STATUS[a.status] || {
+                {advances.map((a: any) => {
+                  const st = ADVANCE_STATUS[a.status as AdvanceStatus] || {
                     label: a.status,
                     cls: 'bg-slate-100 text-slate-700',
                   };
+                  const projLabel = getProjectDisplay(a);
                   return (
                     <tr key={a.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-bold text-slate-900">{a.advance_number}</td>
                       <td className="py-3 px-4 text-slate-700">
-                        {ADVANCE_TYPE_LABEL[a.advance_type] || a.advance_type}
+                        {ADVANCE_TYPE_LABEL[a.advance_type as AdvanceType] || a.advance_type}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        {projLabel ? (
+                          <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                            {projLabel}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-bold">{fmtMoney(a.amount)}</td>
                       <td className="py-3 px-4 text-slate-600">{fmtMoney(a.paid_amount)}</td>
@@ -569,7 +679,7 @@ export const CustodyAdvancesPage: React.FC = () => {
                 })}
                 {!loading && advances.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                    <td colSpan={9} className="py-8 text-center text-slate-400">
                       لا توجد سلف مسجلة
                     </td>
                   </tr>
@@ -618,6 +728,25 @@ export const CustodyAdvancesPage: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </div>
+              {projects.length > 0 && (
+                <div>
+                  <label className="block font-bold mb-1">المشروع (اختياري)</label>
+                  <select
+                    value={custodyForm.project_id}
+                    onChange={(e) =>
+                      setCustodyForm({ ...custodyForm, project_id: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  >
+                    <option value="">بدون مشروع</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block font-bold mb-1">المبلغ *</label>
                 <input
@@ -784,6 +913,11 @@ export const CustodyAdvancesPage: React.FC = () => {
                 إغلاق
               </button>
             </div>
+            {getProjectDisplay(detailCustody) && (
+              <div className="text-slate-700 font-bold">
+                المشروع: <span className="text-indigo-700">{getProjectDisplay(detailCustody)}</span>
+              </div>
+            )}
             <p className="text-slate-600">{detailCustody.description || 'بدون وصف'}</p>
             <div>
               <h3 className="font-black text-slate-800 mb-2">حركات العهدة</h3>
@@ -831,6 +965,25 @@ export const CustodyAdvancesPage: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </div>
+              {projects.length > 0 && (
+                <div>
+                  <label className="block font-bold mb-1">المشروع (اختياري)</label>
+                  <select
+                    value={advanceForm.project_id}
+                    onChange={(e) =>
+                      setAdvanceForm({ ...advanceForm, project_id: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  >
+                    <option value="">بدون مشروع</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block font-bold mb-1">نوع السلفة</label>
                 <select
@@ -939,6 +1092,11 @@ export const CustodyAdvancesPage: React.FC = () => {
                 إغلاق
               </button>
             </div>
+            {getProjectDisplay(detailAdvance) && (
+              <div className="text-slate-700 font-bold">
+                المشروع: <span className="text-indigo-700">{getProjectDisplay(detailAdvance)}</span>
+              </div>
+            )}
 
             <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl">
               {(detailAdvance.installments || []).map((inst) => {

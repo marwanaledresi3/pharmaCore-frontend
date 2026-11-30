@@ -25,7 +25,7 @@ import { useAuth } from '../context/AuthContext';
 interface BatchOption {
   id: string;
   batch_number: string;
-  expiry_date: string;
+  expiry_date: string | null;
   quantity: number;
   cost_price: number;
 }

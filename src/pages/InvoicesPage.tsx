@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileText, RefreshCw, Printer, Download, CreditCard,
-  XCircle, Eye, TrendingUp, TrendingDown,
+  XCircle, Eye, TrendingUp, TrendingDown, FolderKanban,
 } from 'lucide-react';
 import { invoicesApi } from '../api/invoicesApi';
 import { paymentsApi } from '../api/paymentsApi';
+import { projectsApi } from '../api/projectsApi';
 import { pdfApi } from '../api/pdfApi1';
 import { Invoice, Payment, Pagination as PaginationType } from '../types';
 import { Modal } from '../components/common/Modal';
@@ -16,7 +17,14 @@ import { Pagination } from '../components/common/Pagination';
 import { PrintPreviewModal, exportToCsv } from '../components/common/PrintPreviewModal';
 import { useAuth } from '../context/AuthContext';
 import { downloadInvoicePdf } from '../utils/downloadInvoicePdf';
+
 type InvoiceTypeFilter = 'all' | 'sales' | 'purchase';
+
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
 
 const INVOICE_TYPE_LABELS: Record<string, string> = {
   sales: 'فاتورة بيع',
@@ -37,9 +45,11 @@ export const InvoicesPage: React.FC = () => {
   const baseCurrency = company?.currency_code || 'YER';
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [pagination, setPagination] = useState<PaginationType>({ page: 1, limit: 15, total: 0 });
   const [typeFilter, setTypeFilter] = useState<InvoiceTypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +65,25 @@ export const InvoicesPage: React.FC = () => {
 
   const [isPrintOpen, setIsPrintOpen] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    const loadProjects = async () => {
+      if (!projectsApi?.listProjects) return;
+      try {
+        const res = await projectsApi.listProjects({ limit: 200 });
+        if (!active) return;
+        const list = Array.isArray(res)
+          ? res
+          : (res as any)?.items || (res as any)?.data?.items || [];
+        setProjects(list);
+      } catch {
+        // تجاهل الخطأ إذا لم تكن وحدة المشاريع مفعلة للمستخدم
+      }
+    };
+    loadProjects();
+    return () => { active = false; };
+  }, []);
+
   const loadInvoices = useCallback(async (page = 1) => {
     setIsLoading(true);
     setError(null);
@@ -63,6 +92,7 @@ export const InvoicesPage: React.FC = () => {
       const res = await invoicesApi.list({
         invoice_type: typeFilter === 'all' ? undefined : typeFilter,
         status: statusParam,
+        project_id: projectFilter || undefined,
         page,
         limit: 15,
       });
@@ -73,9 +103,20 @@ export const InvoicesPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [typeFilter, statusFilter]);
+  }, [typeFilter, statusFilter, projectFilter]);
 
   useEffect(() => { loadInvoices(1); }, [loadInvoices]);
+
+  const getProjectDisplay = (inv: any) => {
+    if (inv?.project_name) {
+      return inv.project_number ? `${inv.project_number} — ${inv.project_name}` : inv.project_name;
+    }
+    if (inv?.project_id) {
+      const found = projects.find((p) => p.id === inv.project_id);
+      return found ? (found.project_number ? `${found.project_number} — ${found.name}` : found.name) : null;
+    }
+    return null;
+  };
 
   const openDetailsModal = async (inv: Invoice) => {
     setSelectedInvoice(inv);
@@ -136,9 +177,10 @@ export const InvoicesPage: React.FC = () => {
   };
 
   const handleExportCsv = () => {
-    const exportData = invoices.map((inv) => ({
+    const exportData = invoices.map((inv: any) => ({
       'رقم الفاتورة': inv.invoice_number,
       النوع: INVOICE_TYPE_LABELS[inv.invoice_type] || inv.invoice_type,
+      المشروع: getProjectDisplay(inv) || '',
       الطرف: inv.party_name || '',
       التاريخ: inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '',
       الإجمالي: inv.total,
@@ -202,7 +244,24 @@ export const InvoicesPage: React.FC = () => {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {projects.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <FolderKanban className="w-4 h-4 text-slate-400" />
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700"
+              >
+                <option value="">جميع المشاريع</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700">
             <option value="all">جميع حالات السداد</option>
@@ -235,6 +294,7 @@ export const InvoicesPage: React.FC = () => {
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
                     <th className="py-3 px-4">رقم الفاتورة</th>
                     <th className="py-3 px-4">النوع</th>
+                    <th className="py-3 px-4">المشروع</th>
                     <th className="py-3 px-4">الطرف</th>
                     <th className="py-3 px-4">التاريخ</th>
                     <th className="py-3 px-4 text-center">الإجمالي</th>
@@ -247,6 +307,7 @@ export const InvoicesPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {invoices.map((inv: any) => {
                     const remaining = Number(inv.total || 0) - Number(inv.paid_amount || 0);
+                    const projLabel = getProjectDisplay(inv);
                     return (
                       <tr key={inv.id} className="hover:bg-slate-50/50">
                         <td className="py-3.5 px-4 font-bold font-mono text-slate-900">#{inv.invoice_number}</td>
@@ -254,6 +315,15 @@ export const InvoicesPage: React.FC = () => {
                           <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${INVOICE_TYPE_STYLES[inv.invoice_type] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
                             {INVOICE_TYPE_LABELS[inv.invoice_type] || inv.invoice_type}
                           </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
+                          {projLabel ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {projLabel}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 font-bold text-slate-800">
                           {inv.party_name || inv.customer_name || inv.supplier_name || '-'}
@@ -319,6 +389,10 @@ export const InvoicesPage: React.FC = () => {
                 <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${INVOICE_TYPE_STYLES[selectedInvoice.invoice_type] || ''}`}>
                   {INVOICE_TYPE_LABELS[selectedInvoice.invoice_type] || selectedInvoice.invoice_type}
                 </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block mb-0.5">المشروع</span>
+                <span className="font-semibold text-slate-800">{getProjectDisplay(selectedInvoice) || '—'}</span>
               </div>
               <div>
                 <span className="text-slate-400 block mb-0.5">الطرف</span>
@@ -403,11 +477,11 @@ export const InvoicesPage: React.FC = () => {
             <div className="flex items-center justify-between pt-4 border-t border-slate-200">
               <div className="flex items-center gap-2">
                 <button onClick={async () => {
-  if (!selectedInvoice) return;
-  await downloadInvoicePdf(selectedInvoice, company);
-}}>
-  <Download className="w-4 h-4" /> تحميل PDF
-</button>
+                  if (!selectedInvoice) return;
+                  await downloadInvoicePdf(selectedInvoice, company);
+                }}>
+                  <Download className="w-4 h-4" /> تحميل PDF
+                </button>
                 <button onClick={() => pdfApi.downloadInvoicePdf(selectedInvoice.id, selectedInvoice.invoice_number)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg">
                   <Download className="w-4 h-4" /> PDF
@@ -492,6 +566,9 @@ export const InvoicesPage: React.FC = () => {
             total: Number(it.line_total),
           }))}
           summary={[
+            ...(getProjectDisplay(selectedInvoice)
+              ? [{ label: 'المشروع', value: getProjectDisplay(selectedInvoice)! }]
+              : []),
             { label: 'الإجمالي', value: Number(selectedInvoice.total || 0) },
             { label: 'المدفوع', value: Number(selectedInvoice.paid_amount || 0) },
             { label: 'المتبقي', value: Number(selectedInvoice.total || 0) - Number(selectedInvoice.paid_amount || 0), isTotal: true },

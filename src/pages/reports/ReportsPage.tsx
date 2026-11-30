@@ -15,6 +15,7 @@ import { TopProductsView } from './components/TopProductsView';
 import { InventoryView } from './components/InventoryView';
 import { AgingView } from './components/AgingView';
 import { TrialBalanceView } from './components/TrialBalanceView';
+
 export const ReportsPage: React.FC = () => {
   const { company } = useAuth();
   const baseCurrency = company?.currency_code || 'YER';
@@ -30,72 +31,70 @@ export const ReportsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
 
-  // ← استخدم ref لمنع تعارض الطلبات
   const reqIdRef = useRef(0);
 
-  const loadReport = useCallback(async () => {
-    const reqId = ++reqIdRef.current;
-    const currentReport = activeReport;
+  const loadReport = useCallback(
+    async (reportKey: ReportCategory = activeReport, from: string = dateFrom, to: string = dateTo) => {
+      const reqId = ++reqIdRef.current;
 
-    setIsLoading(true);
-    setError(null);
-    setReportData(null);   // ← صفّر البيانات قبل الجلب
+      setIsLoading(true);
+      setError(null);
+      setReportData(null);
 
-    try {
-      let res: any = null;
-      switch (currentReport) {
-        case 'balance-sheet':
-          res = await reportsApi.getBalanceSheet({ date_to: dateTo });
-          break;
-        case 'income-statement':
-          res = await reportsApi.getIncomeStatement({ date_from: dateFrom, date_to: dateTo });
-          break;
-        case 'sales':
-          res = await reportsApi.getSalesReport({ date_from: dateFrom, date_to: dateTo });
-          break;
-        case 'purchases':
-          res = await reportsApi.getPurchasesReport({ date_from: dateFrom, date_to: dateTo });
-          break;
-        case 'top-products':
-          res = await reportsApi.getTopProducts({ date_from: dateFrom, date_to: dateTo, limit: 20 });
-          break;
-        case 'inventory':
-          res = await reportsApi.getInventoryReport();
-          break;
-        case 'ar-aging':
-          res = await reportsApi.getArAging({ as_of_date: dateTo });
-          break;
-        case 'ap-aging':
-          res = await reportsApi.getApAging({ as_of_date: dateTo });
-          break;
-        case 'trial-balance':
-          res = await reportsApi.getTrialBalance({ date_from: dateFrom, date_to: dateTo,  });
-          break;
+      try {
+        let res: any = null;
+        switch (reportKey) {
+          case 'balance-sheet':
+            res = await reportsApi.getBalanceSheet({ date_to: to });
+            break;
+          case 'income-statement':
+            res = await reportsApi.getIncomeStatement({ date_from: from, date_to: to });
+            break;
+          case 'sales':
+            res = await reportsApi.getSalesReport({ date_from: from, date_to: to });
+            break;
+          case 'purchases':
+            res = await reportsApi.getPurchasesReport({ date_from: from, date_to: to });
+            break;
+          case 'top-products':
+            res = await reportsApi.getTopProducts({ date_from: from, date_to: to, limit: 20 });
+            break;
+          case 'inventory':
+            res = await reportsApi.getInventoryReport();
+            break;
+          case 'ar-aging':
+            res = await reportsApi.getArAging({ as_of_date: to });
+            break;
+          case 'ap-aging':
+            res = await reportsApi.getApAging({ as_of_date: to });
+            break;
+          case 'trial-balance':
+            res = await reportsApi.getTrialBalance({ date_from: from, date_to: to });
+            break;
+        }
+
+        if (reqId !== reqIdRef.current) {
+          return;
+        }
+
+        setReportData(res);
+      } catch (err: any) {
+        if (reqId !== reqIdRef.current) return;
+        setError(err?.message || 'فشل توليد التقرير');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setIsLoading(false);
+        }
       }
-
-      // ← تجاهل النتيجة إن تغيّر التقرير
-      if (reqId !== reqIdRef.current) {
-        return;
-      }
-
-      setReportData(res);
-    } catch (err: any) {
-      if (reqId !== reqIdRef.current) return;
-      setError(err?.message || 'فشل توليد التقرير');
-    } finally {
-      if (reqId === reqIdRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, [activeReport, dateFrom, dateTo]);
+    },
+    [activeReport, dateFrom, dateTo]
+  );
 
   useEffect(() => {
-    loadReport();
-  }, [loadReport]);
+    loadReport(activeReport, dateFrom, dateTo);
+  }, [activeReport, dateFrom, dateTo, loadReport]);
 
   const activeTab = REPORT_TABS.find((t) => t.id === activeReport);
-
-  // ← استخرج البيانات بشكل موحّد
   const normalizedData = reportData?.data ?? reportData;
 
   return (
@@ -111,8 +110,10 @@ export const ReportsPage: React.FC = () => {
           </p>
         </div>
         <button
+          type="button"
+          disabled={isLoading || !normalizedData}
           onClick={() => setIsPrintOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-slate-800 hover:bg-slate-900 rounded-xl shadow-xs"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50 rounded-xl shadow-xs"
         >
           <Printer className="w-4 h-4" /> طباعة
         </button>
@@ -137,16 +138,19 @@ export const ReportsPage: React.FC = () => {
             className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-mono"
           />
           <button
-            onClick={loadReport}
-            className="px-4 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-500 mr-2"
+            type="button"
+            disabled={isLoading}
+            onClick={() => loadReport(activeReport, dateFrom, dateTo)}
+            className="px-4 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-500 disabled:opacity-50 mr-2"
           >
             تطبيق
           </button>
         </div>
         <button
-          onClick={loadReport}
+          type="button"
+          onClick={() => loadReport(activeReport, dateFrom, dateTo)}
           disabled={isLoading}
-          className="p-2 text-slate-500 hover:bg-slate-100 rounded-xl"
+          className="p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50 rounded-xl"
         >
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
@@ -157,6 +161,7 @@ export const ReportsPage: React.FC = () => {
         {REPORT_TABS.map((t) => (
           <button
             key={t.id}
+            type="button"
             onClick={() => setActiveReport(t.id)}
             className={`whitespace-nowrap flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition shrink-0 ${
               activeReport === t.id
@@ -170,7 +175,7 @@ export const ReportsPage: React.FC = () => {
         ))}
       </div>
 
-      {error && <ErrorAlert error={error} onRetry={loadReport} />}
+      {error && <ErrorAlert error={error} onRetry={() => loadReport(activeReport, dateFrom, dateTo)} />}
 
       {/* Content */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs p-6">
@@ -204,7 +209,7 @@ export const ReportsPage: React.FC = () => {
               <InventoryView data={normalizedData} baseCurrency={baseCurrency} />
             )}
             {activeReport === 'trial-balance' && (
-              <TrialBalanceView  data={normalizedData} dateFrom={dateFrom}  dateTo={dateTo} baseCurrency={baseCurrency} />
+              <TrialBalanceView data={normalizedData} dateFrom={dateFrom} dateTo={dateTo} baseCurrency={baseCurrency} />
             )}
             {activeReport === 'ar-aging' && (
               <AgingView data={normalizedData} baseCurrency={baseCurrency} type="ar" />

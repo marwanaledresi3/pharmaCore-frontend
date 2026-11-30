@@ -1,9 +1,11 @@
+
+// pages/purchaseOrders/hooks/useOrdersList.ts
 import { useCallback, useEffect, useState } from 'react';
 import { ordersApi } from '../../../api/ordersApi';
 import { PurchaseOrder, Pagination as PaginationType } from '../../../types';
 import { StatusFilterValue } from '../constants';
 
-export function useOrdersList(statusFilter: StatusFilterValue) {
+export function useOrdersList(statusFilter: StatusFilterValue, projectId?: string) {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [pagination, setPagination] = useState<PaginationType>({
     page: 1,
@@ -19,7 +21,12 @@ export function useOrdersList(statusFilter: StatusFilterValue) {
       setError(null);
       try {
         const statusParam = statusFilter === 'all' ? undefined : statusFilter;
-        const res = await ordersApi.listPurchaseOrders({ status: statusParam, page, limit: 15 });
+        const res = await ordersApi.listPurchaseOrders({
+          status: statusParam,
+          project_id: projectId || undefined,
+          page,
+          limit: 15,
+        } as any);
         setOrders(res.items);
         setPagination(res.pagination);
       } catch (err: any) {
@@ -28,7 +35,7 @@ export function useOrdersList(statusFilter: StatusFilterValue) {
         setIsLoading(false);
       }
     },
-    [statusFilter]
+    [statusFilter, projectId]
   );
 
   useEffect(() => {

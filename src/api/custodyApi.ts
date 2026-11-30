@@ -39,6 +39,7 @@ export const custodyApi = {
     status?: CustodyStatus;
     holder_employee_id?: string;
     custody_type_id?: string;
+    project_id?: string;
     search?: string;
     page?: number;
     limit?: number;
@@ -55,6 +56,7 @@ export const custodyApi = {
     custody_number?: string | null;
     custody_type_id: string;
     holder_employee_id: string;
+    project_id?: string | null;
     amount?: number;
     currency_id?: string | null;
     description?: string | null;
@@ -97,6 +99,7 @@ export const custodyApi = {
     status?: AdvanceStatus;
     employee_id?: string;
     advance_type?: AdvanceType;
+    project_id?: string;
     page?: number;
     limit?: number;
   }): Promise<PaginatedResult<EmployeeAdvance>> => {
@@ -111,6 +114,7 @@ export const custodyApi = {
   createAdvance: async (payload: {
     advance_number?: string | null;
     employee_id: string;
+    project_id?: string | null;
     advance_type?: AdvanceType;
     amount: number;
     currency_id?: string | null;

@@ -14,7 +14,7 @@ import {
   Boxes,
 } from 'lucide-react';
 import { productsApi, ProductStockDetails, ProductStockBatch } from '../api/productsApi';
-import { Product, ProductUnit, Pagination as PaginationType } from '../types';
+import { Product, ProductUnit, ProductItemType, Pagination as PaginationType } from '../types';
 import { Modal } from '../components/common/Modal';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ErrorAlert } from '../components/common/ErrorAlert';
@@ -37,30 +37,32 @@ interface UnitOption {
 
 interface DraftSubUnit {
   unit_id: string;
-  parent_unit_id: string | null;   // الوحدة الأم (null = الأساسية)
-  qty_in_parent: number;            // كم من الوحدة الأم
-  conversion_factor: number;        // محسوب
+  parent_unit_id: string | null;
+  qty_in_parent: number;
+  conversion_factor: number;
   sale_price: number;
   purchase_price: number;
   barcode: string;
 }
 
+const ITEM_TYPE_LABELS: Record<string, string> = {
+  stock_item: 'صنف مخزني',
+  raw_material: 'مادة خام',
+  semi_finished: 'نصف مصنّع',
+  finished_good: 'منتج تام',
+  service: 'خدمة',
+  consumable: 'مستهلكات',
+};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Helpers
 // ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * يحسب conversion_factor لكل وحدة بناءً على parent_unit_id + qty_in_parent.
- * - إذا parent_unit_id = null أو = baseUnitId → factor = qty_in_parent
- * - وإلا → factor = parent.conversion_factor × qty_in_parent
- *
- * ⚠️ يعتمد على ترتيب subUnits (الأعلى أولاً).
- */
 function recalcConversionFactors(
   baseUnitId: string,
   subs: DraftSubUnit[]
 ): DraftSubUnit[] {
-  const map = new Map<string, number>();   // unit_id → factor
+  const map = new Map<string, number>();
   if (baseUnitId) map.set(baseUnitId, 1);
 
   return subs.map((u) => {
@@ -96,6 +98,7 @@ export const ProductsPage: React.FC = () => {
   });
   const [search, setSearch] = useState('');
   const [isActiveFilter, setIsActiveFilter] = useState<string>('all');
+  const [itemTypeFilter, setItemTypeFilter] = useState<string>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -130,6 +133,11 @@ export const ProductsPage: React.FC = () => {
   const [name, setName] = useState('');
   const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState('');
+  const [itemType, setItemType] = useState<ProductItemType>('stock_item');
+  const [standardCost, setStandardCost] = useState<number | string>(0);
+  const [trackInventory, setTrackInventory] = useState(true);
+  const [trackBatches, setTrackBatches] = useState(true);
+  const [trackExpiry, setTrackExpiry] = useState(false);
   const [costPrice, setCostPrice] = useState<number | string>(0);
   const [sellingPrice, setSellingPrice] = useState<number | string>(0);
   const [profitMargin, setProfitMargin] = useState<number | string>(20);
@@ -183,9 +191,10 @@ export const ProductsPage: React.FC = () => {
         const res = await productsApi.list({
           search: search.trim() || undefined,
           is_active: activeParam,
+          item_type: itemTypeFilter === 'all' ? undefined : itemTypeFilter,
           page,
           limit: 15,
-        });
+        } as any);
 
         setProducts(res.items);
         setPagination(res.pagination);
@@ -195,12 +204,12 @@ export const ProductsPage: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [search, isActiveFilter]
+    [search, isActiveFilter, itemTypeFilter]
   );
 
   useEffect(() => {
     loadProducts(1);
-  }, [isActiveFilter]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isActiveFilter, itemTypeFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,7 +217,7 @@ export const ProductsPage: React.FC = () => {
   };
 
   // ══════════════════════════════════════════════════════════════════════
-  // Pricing
+  // Pricing & Item Type
   // ══════════════════════════════════════════════════════════════════════
   const handleCostPriceChange = (cost: number) => {
     setCostPrice(cost);
@@ -228,14 +237,35 @@ export const ProductsPage: React.FC = () => {
     }
   };
 
+  const handleItemTypeChange = (nextType: ProductItemType) => {
+    setItemType(nextType);
+    if (nextType === 'service') {
+      setTrackInventory(false);
+      setTrackBatches(false);
+      setTrackExpiry(false);
+    } else if (nextType === 'consumable') {
+      setTrackInventory(true);
+      setTrackBatches(false);
+      setTrackExpiry(false);
+    } else {
+      setTrackInventory(true);
+      setTrackBatches(true);
+    }
+  };
+
   // ══════════════════════════════════════════════════════════════════════
   // Add
   // ══════════════════════════════════════════════════════════════════════
   const openAddModal = () => {
-    setSku(`MED-${Math.floor(1000 + Math.random() * 9000)}`);
+    setSku(`PRD-${Math.floor(1000 + Math.random() * 9000)}`);
     setName('');
     setBarcode('');
-    setCategory('أدوية عامة');
+    setCategory('');
+    setItemType('stock_item');
+    setStandardCost(0);
+    setTrackInventory(true);
+    setTrackBatches(true);
+    setTrackExpiry(false);
     setCostPrice(0);
     setSellingPrice(0);
     setProfitMargin(20);
@@ -244,8 +274,8 @@ export const ProductsPage: React.FC = () => {
     setFormError(null);
 
     const defaultBase =
-      unitsList.find((u) => u.code === 'TAB')?.id ||
       unitsList.find((u) => u.code === 'UNIT')?.id ||
+      unitsList.find((u) => u.code === 'TAB')?.id ||
       unitsList[0]?.id ||
       '';
     setBaseUnitId(defaultBase);
@@ -289,7 +319,6 @@ export const ProductsPage: React.FC = () => {
     });
   };
 
-  // لما تتغير الوحدة الأساسية → نعيد حساب الكل
   useEffect(() => {
     if (subUnits.length > 0) {
       setSubUnits((prev) => recalcConversionFactors(baseUnitId, prev));
@@ -306,14 +335,14 @@ export const ProductsPage: React.FC = () => {
     e.preventDefault();
 
     if (!name.trim() || !sku.trim()) {
-      setFormError('اسم الدواء والرمز (SKU) حقول إلزامية');
+      setFormError('اسم المنتج والرمز (SKU) حقول إلزامية');
       return;
     }
     if (!baseUnitId) {
       setFormError('يرجى اختيار الوحدة الأساسية');
       return;
     }
-    if (Number(sellingPrice) <= 0) {
+    if (itemType !== 'service' && Number(sellingPrice) <= 0) {
       setFormError('سعر البيع يجب أن يكون أكبر من صفر');
       return;
     }
@@ -340,9 +369,14 @@ export const ProductsPage: React.FC = () => {
       await productsApi.createWithUnits({
         sku: sku.trim(),
         name: name.trim(),
-        unit: baseUnit?.code || 'TAB',
+        unit: baseUnit?.code || 'UNIT',
         barcode: barcode.trim() || undefined,
         category: category.trim() || undefined,
+        item_type: itemType,
+        standard_cost: Number(standardCost) || 0,
+        track_inventory: trackInventory,
+        track_batches: trackBatches,
+        track_expiry: trackExpiry,
         cost_price: Number(costPrice) || 0,
         selling_price: Number(sellingPrice) || 0,
         profit_margin: Number(profitMargin) || 0,
@@ -355,7 +389,7 @@ export const ProductsPage: React.FC = () => {
           purchase_price: Number(u.purchase_price) || null,
           barcode: u.barcode.trim() || null,
         })),
-      });
+      } as any);
 
       setIsAddOpen(false);
       loadProducts(1);
@@ -375,6 +409,11 @@ export const ProductsPage: React.FC = () => {
     setName(p.name);
     setBarcode(p.barcode || '');
     setCategory(p.category || '');
+    setItemType(p.item_type || 'stock_item');
+    setStandardCost(p.standard_cost ?? 0);
+    setTrackInventory(p.track_inventory ?? true);
+    setTrackBatches(p.track_batches ?? false);
+    setTrackExpiry(p.track_expiry ?? false);
     setCostPrice(p.cost_price || 0);
     setSellingPrice(p.selling_price || 0);
     setProfitMargin(p.profit_margin || 0);
@@ -389,7 +428,7 @@ export const ProductsPage: React.FC = () => {
     if (!selectedProduct) return;
 
     if (!name.trim()) {
-      setFormError('اسم الدواء حقل إلزامي');
+      setFormError('اسم المنتج حقل إلزامي');
       return;
     }
 
@@ -401,12 +440,17 @@ export const ProductsPage: React.FC = () => {
         name: name.trim(),
         barcode: barcode.trim() || undefined,
         category: category.trim() || undefined,
+        item_type: itemType,
+        standard_cost: Number(standardCost) || 0,
+        track_inventory: trackInventory,
+        track_batches: trackBatches,
+        track_expiry: trackExpiry,
         cost_price: Number(costPrice) || 0,
         selling_price: Number(sellingPrice) || 0,
         profit_margin: Number(profitMargin) || 0,
         min_stock_level: Number(minStockLevel) || 0,
         is_active: isActive,
-      });
+      } as any);
       setIsEditOpen(false);
       loadProducts(pagination.page);
     } catch (err: any) {
@@ -487,8 +531,10 @@ export const ProductsPage: React.FC = () => {
       الاسم: p.name,
       SKU: p.sku,
       الباركود: p.barcode || '',
+      النوع: ITEM_TYPE_LABELS[p.item_type || 'stock_item'] || p.item_type || '',
       الوحدة: p.unit,
       التصنيف: p.category || '',
+      'التكلفة المعيارية': p.standard_cost ?? 0,
       'سعر التكلفة': p.cost_price || 0,
       'سعر البيع': p.selling_price || 0,
       'هامش الربح %': p.profit_margin || 0,
@@ -508,10 +554,10 @@ export const ProductsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            الأدوية والمنتجات
+            المنتجات والأصناف
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            إدارة الكتالوج الصيدلاني، الوحدات المتعددة، الأسعار، والأرصدة
+            إدارة الأصناف والمنتجات، الوحدات المتعددة، التكلفة المعيارية، تتبع الدفعات والصلاحية، والأرصدة
           </p>
         </div>
 
@@ -531,7 +577,7 @@ export const ProductsPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-xs transition"
           >
             <Plus className="w-4 h-4" />
-            إضافة منتج/دواء
+            إضافة منتج/صنف
           </button>
         </div>
       </div>
@@ -549,7 +595,20 @@ export const ProductsPage: React.FC = () => {
           <Search className="absolute right-3.5 top-2.5 w-4 h-4 text-slate-400" />
         </form>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          <select
+            value={itemTypeFilter}
+            onChange={(e) => setItemTypeFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+          >
+            <option value="all">جميع أنواع الأصناف</option>
+            {Object.entries(ITEM_TYPE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+
           <select
             value={isActiveFilter}
             onChange={(e) => setIsActiveFilter(e.target.value)}
@@ -579,11 +638,11 @@ export const ProductsPage: React.FC = () => {
       {/* Table */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         {isLoading ? (
-          <LoadingSpinner message="جاري جلب قائمة الأدوية..." fullHeight />
+          <LoadingSpinner message="جاري جلب قائمة المنتجات..." fullHeight />
         ) : products.length === 0 ? (
           <EmptyState
-            title="لا يوجد أدوية أو منتجات"
-            description="ابدأ بإضافة الأدوية وتحديد أسعار التكلفة والبيع."
+            title="لا يوجد منتجات أو أصناف"
+            description="ابدأ بإضافة المنتجات وتحديد أنواعها والوحدات والأسعار."
             actionLabel="إضافة أول منتج"
             onAction={openAddModal}
             icon={<Pill className="w-8 h-8" />}
@@ -594,9 +653,9 @@ export const ProductsPage: React.FC = () => {
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
-                    <th className="py-3 px-4">اسم الدواء</th>
+                    <th className="py-3 px-4">اسم المنتج</th>
                     <th className="py-3 px-4">SKU / الباركود</th>
-                    <th className="py-3 px-4">الوحدة / التصنيف</th>
+                    <th className="py-3 px-4">النوع / الوحدة / التصنيف</th>
                     <th className="py-3 px-4 text-center">سعر التكلفة</th>
                     <th className="py-3 px-4 text-center">هامش الربح</th>
                     <th className="py-3 px-4 text-center">سعر البيع</th>
@@ -607,8 +666,9 @@ export const ProductsPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {products.map((p) => {
                     const isLowStock =
+                      p.track_inventory !== false &&
                       Number(p.current_stock || 0) <=
-                      Number(p.min_stock_level || 0);
+                        Number(p.min_stock_level || 0);
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/50 transition">
@@ -619,7 +679,10 @@ export const ProductsPage: React.FC = () => {
                             </div>
                             <div>
                               <span className="block font-bold">{p.name}</span>
-                              <div className="flex items-center gap-1 mt-0.5">
+                              <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                <span className="inline-block px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded text-[9px] font-semibold">
+                                  {ITEM_TYPE_LABELS[p.item_type || 'stock_item'] || p.item_type}
+                                </span>
                                 {!p.is_active && (
                                   <span className="inline-block px-1.5 py-0.2 bg-rose-50 text-rose-600 rounded text-[9px] font-semibold">
                                     معطل
@@ -670,21 +733,25 @@ export const ProductsPage: React.FC = () => {
                           {Number(p.selling_price || 0).toFixed(2)} {currency}
                         </td>
                         <td className="py-3.5 px-4 text-center">
-                          <button
-                            type="button"
-                            onClick={() => openStockModal(p)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition font-mono ${
-                              isLowStock
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                            }`}
-                          >
-                            {isLowStock && <AlertTriangle className="w-3 h-3" />}
-                            <span>{p.current_stock || 0}</span>
-                            <span className="text-[10px]">
-                              {p.base_unit_name || p.unit}
-                            </span>
-                          </button>
+                          {p.track_inventory === false ? (
+                            <span className="text-[11px] text-slate-400">غير متتبع</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openStockModal(p)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition font-mono ${
+                                isLowStock
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {isLowStock && <AlertTriangle className="w-3 h-3" />}
+                              <span>{p.current_stock || 0}</span>
+                              <span className="text-[10px]">
+                                {p.base_unit_name || p.unit}
+                              </span>
+                            </button>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-left">
                           <div className="flex items-center justify-end gap-1">
@@ -738,7 +805,7 @@ export const ProductsPage: React.FC = () => {
       <Modal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        title="إضافة دواء / منتج جديد"
+        title="إضافة منتج / صنف جديد"
         maxWidth="4xl"
       >
         {formError && <ErrorAlert error={formError} className="mb-4" />}
@@ -747,14 +814,14 @@ export const ProductsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                اسم الدواء التجاري *
+                اسم المنتج *
               </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="مثال: Panadol Extra 500mg"
+                placeholder="اسم المنتج أو الصنف"
                 className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -773,11 +840,27 @@ export const ProductsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Barcode + Base Unit + Category */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Item Type + Barcode + Base Unit + Category */}
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                الباركود الدولي
+                نوع الصنف *
+              </label>
+              <select
+                value={itemType}
+                onChange={(e) => handleItemTypeChange(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              >
+                {Object.entries(ITEM_TYPE_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                الباركود
               </label>
               <input
                 type="text"
@@ -808,14 +891,60 @@ export const ProductsPage: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                التصنيف الدوائي
+                التصنيف
               </label>
               <input
                 type="text"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                placeholder="مسكنات، مضادات حيوية"
+                placeholder="تصنيف الصنف"
                 className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Tracking & Standard Cost */}
+          <div className="p-3.5 rounded-xl bg-amber-50/40 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackInventory}
+                  onChange={(e) => setTrackInventory(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                />
+                تتبع المخزون
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackBatches}
+                  onChange={(e) => setTrackBatches(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                />
+                تتبع الدفعات / التشغيلات
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackExpiry}
+                  onChange={(e) => setTrackExpiry(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                />
+                تتبع الصلاحية
+              </label>
+            </div>
+            <div className="w-full sm:w-44">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                التكلفة المعيارية ({currency})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={standardCost}
+                onChange={(e) => setStandardCost(Number(e.target.value))}
+                className="w-full rounded-xl border border-slate-300 bg-white p-1.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none font-mono"
               />
             </div>
           </div>
@@ -855,12 +984,12 @@ export const ProductsPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  سعر البيع ({currency}) *
+                  سعر البيع ({currency}) {itemType !== 'service' ? '*' : ''}
                 </label>
                 <input
                   type="number"
                   step="0.01"
-                  min="0.01"
+                  min="0"
                   value={sellingPrice}
                   onChange={(e) => setSellingPrice(Number(e.target.value))}
                   className="w-full rounded-xl border border-emerald-400 bg-emerald-50/50 p-2 text-xs font-bold text-emerald-800 focus:border-emerald-500 focus:outline-none font-mono"
@@ -877,7 +1006,7 @@ export const ProductsPage: React.FC = () => {
                   الوحدات الفرعية
                 </span>
                 <span className="block text-[10px] text-blue-700 mt-0.5">
-                  لكل منتج تركيبته الخاصة. مثال: شريط = 10 {baseUnitName}، باكت = 3 شرائط، كرتون = 10 باكت
+                  لكل منتج تركيبته الخاصة. مثال: وحدة فرعية = 10 {baseUnitName}
                 </span>
               </div>
               <button
@@ -893,7 +1022,7 @@ export const ProductsPage: React.FC = () => {
 
             {subUnits.length === 0 ? (
               <p className="text-center text-[11px] text-slate-500 py-3">
-                لا توجد وحدات فرعية. أضف "شريط" أو "باكت" لتفعيل البيع بأكثر من وحدة.
+                لا توجد وحدات فرعية. يمكنك إضافة وحدات إضافية حسب الحاجة.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -1086,7 +1215,7 @@ export const ProductsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                اسم الدواء التجاري *
+                اسم المنتج *
               </label>
               <input
                 type="text"
@@ -1110,7 +1239,23 @@ export const ProductsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                نوع الصنف
+              </label>
+              <select
+                value={itemType}
+                onChange={(e) => handleItemTypeChange(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              >
+                {Object.entries(ITEM_TYPE_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 الباركود
@@ -1132,6 +1277,51 @@ export const ProductsPage: React.FC = () => {
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-amber-50/40 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackInventory}
+                  onChange={(e) => setTrackInventory(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                />
+                تتبع المخزون
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackBatches}
+                  onChange={(e) => setTrackBatches(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                />
+                تتبع الدفعات
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackExpiry}
+                  onChange={(e) => setTrackExpiry(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                />
+                تتبع الصلاحية
+              </label>
+            </div>
+            <div className="w-full sm:w-44">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                التكلفة المعيارية ({currency})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={standardCost}
+                onChange={(e) => setStandardCost(Number(e.target.value))}
+                className="w-full rounded-xl border border-slate-300 bg-white p-1.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none font-mono"
               />
             </div>
           </div>
@@ -1205,7 +1395,7 @@ export const ProductsPage: React.FC = () => {
                 className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4"
               />
               <label htmlFor="p_active" className="text-xs font-bold text-slate-700">
-                صنف مفعل ومتاح للبيع
+                صنف مفعل ومتاح
               </label>
             </div>
           </div>

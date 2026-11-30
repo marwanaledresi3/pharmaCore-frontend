@@ -13,16 +13,24 @@ import { ItemsTable } from './components/ItemsTable';
 import { TotalsSummary } from './components/TotalsSummary';
 import { useTotals } from './hooks/useTotals';
 
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
+
 interface Props {
   isOpen: boolean;
   suppliers: Supplier[];
   currencies: Currency[];
+  projects?: ProjectOption[];
   catalog: CatalogProduct[];
   isCatalogLoading: boolean;
   catalogError: string | null;
   baseCurrency: string;
   selectedSupplierId: string;
   selectedCurrencyId: string;
+  selectedProjectId?: string;
   orderDate: string;
   paymentType: PaymentType;
   paymentMethod: PaymentMethod;
@@ -44,6 +52,7 @@ interface Props {
   validationDetails: ValidationErrorDetail[] | undefined;
   onChangeSupplier: (id: string) => void;
   onChangeCurrency: (id: string) => void;
+  onChangeProject?: (id: string) => void;
   onChangeOrderDate: (date: string) => void;
   onChangePayment: (patch: {
     paymentType?: PaymentType;
@@ -72,12 +81,14 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
     isOpen,
     suppliers,
     currencies,
+    projects = [],
     catalog,
     isCatalogLoading,
     catalogError,
     baseCurrency,
     selectedSupplierId,
     selectedCurrencyId,
+    selectedProjectId = '',
     orderDate,
     paymentType,
     paymentMethod,
@@ -94,6 +105,7 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
     validationDetails,
     onChangeSupplier,
     onChangeCurrency,
+    onChangeProject,
     onChangeOrderDate,
     onChangePayment,
     onChangeSupplierInvoice,
@@ -120,6 +132,8 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
   const { subtotal, discountTotal, netAfterDiscount, taxTotal, grandTotal } =
     useTotals(items, isNetworkSupplier, invoiceDiscountRate);
 
+  const showProjectField = projects.length > 0 && typeof onChangeProject === 'function';
+
   return (
     <Modal
       isOpen={isOpen}
@@ -139,7 +153,7 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
         {/* ═══════════════════════════════════════════════════════════ */}
         {/* 1) الحقول الأساسية */}
         {/* ═══════════════════════════════════════════════════════════ */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className={`grid grid-cols-1 ${showProjectField ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
               المورد *
@@ -194,6 +208,26 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
               ))}
             </select>
           </div>
+
+          {showProjectField && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                المشروع (اختياري)
+              </label>
+              <select
+                value={selectedProjectId}
+                onChange={(e) => onChangeProject(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">بدون مشروع</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* ═══════════════════════════════════════════════════════════ */}

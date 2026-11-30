@@ -11,7 +11,7 @@ export interface ProductStockBatch {
   warehouse_name: string;
   batch_id: string;
   batch_number: string;
-  expiry_date: string;
+  expiry_date: string | null;
   quantity: number;
   cost_price: number;
   cost_price_base?: number | null;
@@ -28,6 +28,7 @@ export interface ProductStockDetails {
 export interface ListProductsParams {
   search?: string;
   is_active?: boolean;
+  item_type?: string;
   product_type?: string;
   has_global_link?: boolean;
   page?: number;
@@ -40,6 +41,11 @@ export interface CreateProductPayload {
   unit: string;
   barcode?: string;
   category?: string;
+  item_type?: string;
+  standard_cost?: number;
+  track_inventory?: boolean;
+  track_batches?: boolean;
+  track_expiry?: boolean;
   cost_price?: number;
   selling_price?: number;
   profit_margin?: number;
@@ -75,7 +81,7 @@ export interface CreateProductWithUnitsPayload extends CreateProductPayload {
  * يبني payload إنشاء المنتج (بدون units).
  */
 function buildCreatePayload(
-  data: Record<string, any> & Record<string, any>
+  data: Partial<CreateProductPayload> & Record<string, any>
 ): Record<string, any> {
   const payload: Record<string, any> = {
     sku: data.sku?.trim(),
@@ -88,6 +94,22 @@ function buildCreatePayload(
   }
   if (data.category && String(data.category).trim()) {
     payload.category = String(data.category).trim();
+  }
+  if (data.item_type) {
+    payload.item_type = String(data.item_type).trim();
+  }
+
+  if (data.standard_cost !== undefined && data.standard_cost !== null) {
+    payload.standard_cost = Number(data.standard_cost);
+  }
+  if (typeof data.track_inventory === 'boolean') {
+    payload.track_inventory = data.track_inventory;
+  }
+  if (typeof data.track_batches === 'boolean') {
+    payload.track_batches = data.track_batches;
+  }
+  if (typeof data.track_expiry === 'boolean') {
+    payload.track_expiry = data.track_expiry;
   }
 
   if (data.cost_price !== undefined && data.cost_price !== null) {
@@ -103,22 +125,22 @@ function buildCreatePayload(
     payload.min_stock_level = Number(data.min_stock_level);
   }
 
-  if ((data as any).markup_percentage !== undefined) {
-    payload.markup_percentage = (data as any).markup_percentage;
+  if (data.markup_percentage !== undefined) {
+    payload.markup_percentage = data.markup_percentage;
   }
-  if ((data as any).pricing_policy) {
-    payload.pricing_policy = (data as any).pricing_policy;
+  if (data.pricing_policy) {
+    payload.pricing_policy = data.pricing_policy;
   }
 
-  if ((data as any).tax_rate_id) payload.tax_rate_id = (data as any).tax_rate_id;
-  if ((data as any).revenue_account_id) payload.revenue_account_id = (data as any).revenue_account_id;
-  if ((data as any).inventory_account_id) payload.inventory_account_id = (data as any).inventory_account_id;
-  if ((data as any).cogs_account_id) payload.cogs_account_id = (data as any).cogs_account_id;
+  if (data.tax_rate_id) payload.tax_rate_id = data.tax_rate_id;
+  if (data.revenue_account_id) payload.revenue_account_id = data.revenue_account_id;
+  if (data.inventory_account_id) payload.inventory_account_id = data.inventory_account_id;
+  if (data.cogs_account_id) payload.cogs_account_id = data.cogs_account_id;
 
-  if ((data as any).base_unit_id) payload.base_unit_id = (data as any).base_unit_id;
+  if (data.base_unit_id) payload.base_unit_id = data.base_unit_id;
 
-  if ((data as any).global_product_id) {
-    payload.global_product_id = (data as any).global_product_id;
+  if (data.global_product_id) {
+    payload.global_product_id = data.global_product_id;
   }
 
   return payload;
@@ -128,17 +150,32 @@ function buildCreatePayload(
  * يبني payload تحديث المنتج.
  */
 function buildUpdatePayload(
-  data: Partial<Product> & Record<string, any>
+  data: Partial<Product> & Partial<CreateProductPayload> & Record<string, any>
 ): Record<string, any> {
   const payload: Record<string, any> = {};
 
-  if (data.name !== undefined) payload.name = data.name.trim();
-  if (data.unit !== undefined) payload.unit = data.unit.trim();
+  if (data.name !== undefined) payload.name = String(data.name).trim();
+  if (data.unit !== undefined) payload.unit = String(data.unit).trim();
   if (data.barcode !== undefined) {
     payload.barcode = data.barcode ? String(data.barcode).trim() : null;
   }
   if (data.category !== undefined) {
     payload.category = data.category ? String(data.category).trim() : null;
+  }
+  if (data.item_type !== undefined) {
+    payload.item_type = data.item_type ? String(data.item_type).trim() : null;
+  }
+  if (data.standard_cost !== undefined) {
+    payload.standard_cost = Number(data.standard_cost);
+  }
+  if (typeof data.track_inventory === 'boolean') {
+    payload.track_inventory = data.track_inventory;
+  }
+  if (typeof data.track_batches === 'boolean') {
+    payload.track_batches = data.track_batches;
+  }
+  if (typeof data.track_expiry === 'boolean') {
+    payload.track_expiry = data.track_expiry;
   }
   if (data.cost_price !== undefined) payload.cost_price = Number(data.cost_price);
   if (data.selling_price !== undefined) payload.selling_price = Number(data.selling_price);
@@ -146,32 +183,32 @@ function buildUpdatePayload(
   if (data.is_active !== undefined) payload.is_active = data.is_active;
   if (data.min_stock_level !== undefined) payload.min_stock_level = Number(data.min_stock_level);
 
-  if ((data as any).markup_percentage !== undefined) {
-    payload.markup_percentage = (data as any).markup_percentage;
+  if (data.markup_percentage !== undefined) {
+    payload.markup_percentage = data.markup_percentage;
   }
-  if ((data as any).pricing_policy) {
-    payload.pricing_policy = (data as any).pricing_policy;
-  }
-
-  if ((data as any).tax_rate_id !== undefined) {
-    payload.tax_rate_id = (data as any).tax_rate_id || null;
-  }
-  if ((data as any).revenue_account_id !== undefined) {
-    payload.revenue_account_id = (data as any).revenue_account_id || null;
-  }
-  if ((data as any).inventory_account_id !== undefined) {
-    payload.inventory_account_id = (data as any).inventory_account_id || null;
-  }
-  if ((data as any).cogs_account_id !== undefined) {
-    payload.cogs_account_id = (data as any).cogs_account_id || null;
+  if (data.pricing_policy) {
+    payload.pricing_policy = data.pricing_policy;
   }
 
-  if ((data as any).base_unit_id !== undefined) {
-    payload.base_unit_id = (data as any).base_unit_id || null;
+  if (data.tax_rate_id !== undefined) {
+    payload.tax_rate_id = data.tax_rate_id || null;
+  }
+  if (data.revenue_account_id !== undefined) {
+    payload.revenue_account_id = data.revenue_account_id || null;
+  }
+  if (data.inventory_account_id !== undefined) {
+    payload.inventory_account_id = data.inventory_account_id || null;
+  }
+  if (data.cogs_account_id !== undefined) {
+    payload.cogs_account_id = data.cogs_account_id || null;
   }
 
-  if ((data as any).global_product_id !== undefined) {
-    payload.global_product_id = (data as any).global_product_id || null;
+  if (data.base_unit_id !== undefined) {
+    payload.base_unit_id = data.base_unit_id || null;
+  }
+
+  if (data.global_product_id !== undefined) {
+    payload.global_product_id = data.global_product_id || null;
   }
 
   return payload;
@@ -203,7 +240,13 @@ export const productsApi = {
   // ══════════════════════════════════════════════════════════════
 
   list: async (params?: ListProductsParams): Promise<PaginatedResult<Product>> => {
-    const res = await request<unknown>('/products', { params });
+    const normalizedParams = params
+      ? {
+          ...params,
+          item_type: params.item_type ?? params.product_type,
+        }
+      : undefined;
+    const res = await request<unknown>('/products', { params: normalizedParams });
     return normalizeList<Product>(res);
   },
 
@@ -233,7 +276,7 @@ export const productsApi = {
             warehouse_name: b.warehouse_name || 'المستودع الرئيسي',
             batch_id: b.batch_id,
             batch_number: b.batch_number || '',
-            expiry_date: b.expiry_date || '',
+            expiry_date: b.expiry_date ?? null,
             quantity: Number(b.quantity) || 0,
             cost_price: Number(b.cost_price) || 0,
             cost_price_base: b.cost_price_base ?? null,
@@ -286,7 +329,7 @@ export const productsApi = {
         available_quantity: availableQty,
         reserved_quantity: reservedQty,
         live_batch_number: liveBatch?.batch_number ?? '',
-        live_expiry_date: liveBatch?.expiry_date ?? '',
+        live_expiry_date: liveBatch?.expiry_date ?? null,
         units: Array.isArray(row.units) ? row.units : [],
       } as Product;
     });
@@ -300,7 +343,7 @@ export const productsApi = {
    * إنشاء منتج (بدون وحدات إضافية).
    * POST /products
    */
-  create: async (data: Partial<Product> & Record<string, any>): Promise<Product> => {
+  create: async (data: Partial<Product> & Partial<CreateProductPayload> & Record<string, any>): Promise<Product> => {
     return request<Product>('/products', {
       method: 'POST',
       body: JSON.stringify(buildCreatePayload(data)),
@@ -338,7 +381,7 @@ export const productsApi = {
    */
   update: async (
     id: string,
-    data: Partial<Product> & Record<string, any>
+    data: Partial<Product> & Partial<CreateProductPayload> & Record<string, any>
   ): Promise<Product> => {
     return request<Product>(`/products/${id}`, {
       method: 'PATCH',

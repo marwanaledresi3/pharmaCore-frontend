@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
 
@@ -13,15 +13,16 @@ import { SuppliersPage } from '../../pages/SuppliersPage';
 import { ProductsPage } from '../../pages/ProductsPage';
 import { WarehousesPage } from '../../pages/WarehousesPage';
 import { PaymentsPage } from '../../pages/PaymentsPage';
-import { ExpensesPage } from '../../pages/ExpensesPage1';  
+import { ExpensesPage } from '../../pages/ExpensesPage1';
 import { ReturnsPage } from '../../pages/ReturnsPage';
 import { AccountsPage } from '../../pages/AccountsPage';
 import { JournalEntriesPage } from '../../pages/JournalEntriesPage';
+import { CostCentersPage } from '../../pages/CostCentersPage';
+import { FiscalPeriodsPage } from '../../pages/FiscalPeriodsPage';
 import { CurrenciesPage } from '../../pages/CurrenciesPage';
 import { ReportsPage } from '../../pages/reports/ReportsPage';
 import { B2BMarketplacePage } from '../../pages/B2BMarketplacePage';
 import { UsersPage } from '../../pages/UsersPage';
-import { SettingsPage } from '../../pages/SettingsPage';
 import { SettingsLayout } from '../../pages/settings/SettingsLayout';
 import { BranchesPage } from '../../pages/BranchesPage';
 import { DocumentsPage } from '../../pages/DocumentsPage';
@@ -33,25 +34,60 @@ import { CashRegistersPage } from '../../pages/CashRegistersPage';
 import { CashRegisterStatementPage } from '../../pages/CashRegisterStatementPage';
 
 import { HRPage } from '../../pages/hr/HRPage';
-
 import { FixedAssetsPage } from '../../pages/fixedAssets/FixedAssetsPage';
-
 import { CustodyAdvancesPage } from '../../pages/custody/CustodyAdvancesPage';
-
 
 import { TreasuryDashboardPage } from '../../pages/treasury/TreasuryDashboardPage';
 import { BankAccountsPage } from '../../pages/treasury/BankAccountsPage';
 import { CashShiftsPage } from '../../pages/treasury/CashShiftsPage';
 import { BankTransactionsPage } from '../../pages/treasury/BankTransactionsPage';
-import ChequesPage  from '../../pages/treasury/ChequesPage';
+import ChequesPage from '../../pages/treasury/ChequesPage';
 import { BankReconciliationsPage } from '../../pages/treasury/BankReconciliationsPage';
 
 import { ApprovalsCenterPage } from '../../pages/approvals/ApprovalsCenterPage';
 import { ApprovalWorkflowsPage } from '../../pages/approvals/ApprovalWorkflowsPage';
 
+import { ProductionOrdersPage } from '../../pages/manufacturing/ProductionOrdersPage';
+import { BomsPage } from '../../pages/manufacturing/BomsPage';
+import { WorkCentersPage } from '../../pages/manufacturing/WorkCentersPage';
+import { QualityInspectionsPage } from '../../pages/manufacturing/QualityInspectionsPage';
+
+import { ProjectsPage } from '../../pages/projects/ProjectsPage';
+import { ProjectDetailPage } from '../../pages/projects/ProjectDetailPage';
+import { ProgressClaimsPage } from '../../pages/projects/ProgressClaimsPage';
+import { SubcontractorsPage } from '../../pages/projects/SubcontractorsPage';
+import { SiteMaterialsPage } from '../../pages/projects/SiteMaterialsPage';
+
+import { ServiceContractsPage } from '../../pages/services/ServiceContractsPage';
+import { WorkOrdersPage } from '../../pages/services/WorkOrdersPage';
+import ExecutiveAnalyticsPage from '@/src/pages/ExecutiveAnalyticsPage';
+
 export const AppLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleNavigateTab = (event: Event) => {
+      const customEvent = event as CustomEvent<{ tab?: string; projectId?: string }>;
+      const detail = customEvent.detail;
+      if (!detail?.tab) return;
+
+      if (detail.projectId) {
+        setSelectedProjectId(detail.projectId);
+      }
+
+      if (detail.tab === 'prj-projects') {
+        setActiveTab('projects-list');
+      } else {
+        setActiveTab(detail.tab);
+      }
+      setIsSidebarOpen(false);
+    };
+
+    window.addEventListener('onix:navigate-tab', handleNavigateTab);
+    return () => window.removeEventListener('onix:navigate-tab', handleNavigateTab);
+  }, []);
 
   const renderActivePage = () => {
     switch (activeTab) {
@@ -76,22 +112,16 @@ export const AppLayout: React.FC = () => {
       case 'payments':
         return <PaymentsPage />;
       case 'cash-registers':
-          return <CashRegistersPage />;
+        return <CashRegistersPage />;
       case 'cash-statement':
-          return <CashRegisterStatementPage />;
+        return <CashRegisterStatementPage />;
 
       case 'treasury-dashboard':
         return <TreasuryDashboardPage onNavigate={(tab) => setActiveTab(tab)} />;
       case 'bank-accounts':
         return <BankAccountsPage />;
-      case 'cash-registers':
-        return <CashRegistersPage />;
       case 'cash-shifts':
         return <CashShiftsPage />;
-      case 'cash-statement':
-        return <CashRegisterStatementPage />;
-      case 'payments':
-        return <PaymentsPage />;
       case 'bank-transactions':
         return <BankTransactionsPage />;
       case 'cheques':
@@ -99,9 +129,9 @@ export const AppLayout: React.FC = () => {
       case 'bank-reconciliations':
         return <BankReconciliationsPage />;
 
-      case 'approvals':          
+      case 'approvals':
         return <ApprovalsCenterPage />;
-      case 'approval-workflows': 
+      case 'approval-workflows':
         return <ApprovalWorkflowsPage />;
 
       case 'expenses':
@@ -112,6 +142,10 @@ export const AppLayout: React.FC = () => {
         return <AccountsPage />;
       case 'journal-entries':
         return <JournalEntriesPage />;
+      case 'cost-centers':
+        return <CostCentersPage />;
+      case 'fiscal-periods':
+        return <FiscalPeriodsPage />;
       case 'currencies':
         return <CurrenciesPage />;
       case 'reports':
@@ -138,6 +172,30 @@ export const AppLayout: React.FC = () => {
         return <FixedAssetsPage />;
       case 'custody-advances':
         return <CustodyAdvancesPage />;
+      case 'mfg-orders':
+        return <ProductionOrdersPage />;
+      case 'mfg-boms':
+        return <BomsPage />;
+      case 'mfg-work-centers':
+        return <WorkCentersPage />;
+      case 'mfg-qc':
+        return <QualityInspectionsPage />;
+      case 'projects-list':
+        return <ProjectsPage />;
+      case 'project-detail':
+        return <ProjectDetailPage projectIdOverride={selectedProjectId || undefined} />;
+      case 'projects-claims':
+        return <ProgressClaimsPage />;
+      case 'projects-subcontractors':
+        return <SubcontractorsPage />;
+      case 'projects-materials':
+        return <SiteMaterialsPage />;
+      case 'services-contracts':
+        return <ServiceContractsPage />;
+      case 'services-work-orders':
+        return <WorkOrdersPage />;
+      case 'executive-analytics':
+        return <ExecutiveAnalyticsPage />;
       case 'branches':
         return <BranchesPage />;
       default:

@@ -77,6 +77,7 @@ export interface CreatePurchaseOrderItemPayload {
 export interface CreatePurchaseOrderPayload {
   supplier_id: string;
   currency_id: string;
+  project_id?: string | null;
   cash_register_id?: string | null | undefined;
   order_date?: string;
   exchange_rate?: number;
@@ -87,7 +88,7 @@ export interface CreatePurchaseOrderPayload {
   payment_terms_days?: number;
   paid_amount?: number;
 
-   discount_rate?: number;
+  discount_rate?: number;
   // فاتورة المورد الورقية
   supplier_invoice_number?: string;
   supplier_invoice_date?: string;
@@ -216,6 +217,7 @@ export interface CreateSalesOrderItemPayload {
 export interface CreateSalesOrderPayload {
   customer_id: string;
   currency_id: string;
+  project_id?: string | null;
   cash_register_id?: string | null | undefined;
   order_date?: string;
   exchange_rate?: number;
@@ -224,7 +226,7 @@ export interface CreateSalesOrderPayload {
   payment_terms_days?: number;
   paid_amount?: number;
 
-   discount_rate?: number;
+  discount_rate?: number;
   // المستودع (اختياري)
   warehouse_id?: string;
 
@@ -240,6 +242,7 @@ export interface ListPurchaseOrdersParams {
   date_from?: string;
   date_to?: string;
   supplier_id?: string;
+  project_id?: string;
   page?: number;
   limit?: number;
 }
@@ -258,6 +261,7 @@ export interface ListSalesOrdersParams {
   date_from?: string;
   date_to?: string;
   customer_id?: string;
+  project_id?: string;
   page?: number;
   limit?: number;
 }

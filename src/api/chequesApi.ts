@@ -56,8 +56,8 @@ export const chequesApi = {
       bank_account_id?: string | null;
       counter_account_id?: string | null;
       action_date?: string;
-      reason?: string;
-      notes?: string;
+      reason: string;
+      notes: string;
     }
   ): Promise<Cheque> => {
     return request<Cheque>(`/cheques/${id}/transition`, {

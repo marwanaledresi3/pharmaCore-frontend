@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { ShoppingBag, Eye } from 'lucide-react';
 import { PurchaseOrder, Supplier, Pagination as PaginationType } from '../../../types';
@@ -9,9 +10,16 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { Pagination } from '../../../components/common/Pagination';
 import { SupplierKindBadge } from './SupplierKindBadge';
 
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
+
 interface Props {
   orders: PurchaseOrder[];
   suppliers: Supplier[];
+  projects?: ProjectOption[];
   isLoading: boolean;
   pagination: PaginationType;
   baseCurrency: string;
@@ -24,6 +32,7 @@ interface Props {
 export const OrdersTable: React.FC<Props> = ({
   orders,
   suppliers,
+  projects = [],
   isLoading,
   pagination,
   baseCurrency,
@@ -32,6 +41,21 @@ export const OrdersTable: React.FC<Props> = ({
   onOpenDetails,
   onPageChange,
 }) => {
+  const resolveProjectLabel = (ord: any) => {
+    if (ord?.project_name) {
+      return ord.project_number ? `${ord.project_number} — ${ord.project_name}` : ord.project_name;
+    }
+    if (ord?.project_id) {
+      const found = projects.find((p) => p.id === ord.project_id);
+      return found
+        ? found.project_number
+          ? `${found.project_number} — ${found.name}`
+          : found.name
+        : null;
+    }
+    return null;
+  };
+
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
       {isLoading ? (
@@ -52,6 +76,7 @@ export const OrdersTable: React.FC<Props> = ({
                 <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
                   <th className="py-3 px-4">رقم الأمر</th>
                   <th className="py-3 px-4">المورد</th>
+                  <th className="py-3 px-4">المشروع</th>
                   <th className="py-3 px-4">التاريخ</th>
                   <th className="py-3 px-4 text-center">الإجمالي</th>
                   <th className="py-3 px-4 text-center">الدفع</th>
@@ -64,6 +89,7 @@ export const OrdersTable: React.FC<Props> = ({
                   const sup = suppliers.find(
                     (s) => s.id === o.supplier_id || s.name === o.supplier_name
                   );
+                  const projLabel = resolveProjectLabel(o);
                   return (
                     <tr key={o.id} className="hover:bg-slate-50/50 transition">
                       <td className="py-3.5 px-4 font-bold text-slate-900 font-mono">
@@ -74,6 +100,15 @@ export const OrdersTable: React.FC<Props> = ({
                           <span>{o.supplier_name || 'مورد عام'}</span>
                           <SupplierKindBadge supplier={sup} />
                         </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
+                        {projLabel ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            {projLabel}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-slate-600 font-mono">
                         {o.order_date ? String(o.order_date).slice(0, 10) : '-'}

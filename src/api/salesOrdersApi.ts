@@ -61,6 +61,7 @@ function buildSalesOrderItems(
  */
 function buildSalesOrderBody(
   raw: CreateSalesOrderPayload & {
+    project_id?: string | null;
     payment_type?: 'cash' | 'credit' | 'partial';
     payment_method?: string;
     payment_terms_days?: number;
@@ -81,6 +82,7 @@ function buildSalesOrderBody(
   if (raw.exchange_rate && Number(raw.exchange_rate) > 0) {
     body.exchange_rate = Number(raw.exchange_rate);
   }
+  if (raw.project_id) body.project_id = raw.project_id;
   if (raw.warehouse_id) body.warehouse_id = raw.warehouse_id;
 
   // حقول الدفع والخصم والصندوق
@@ -168,7 +170,6 @@ export const salesOrdersApi = {
     return request(`/sales-orders/${id}/submit`, { method: 'POST' });
   },
 
-  
   /**
    * إلغاء أمر بيع.
    * POST /sales-orders/:id/cancel

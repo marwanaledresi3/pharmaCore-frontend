@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ShoppingCart,
-  Search,
   Plus,
   RefreshCw,
   CheckCircle2,
@@ -9,7 +8,9 @@ import {
   FileText,
   Printer,
   Trash2,
-  Eye,Send
+  Eye,
+  Send,
+  FolderKanban,
 } from 'lucide-react';
 import { ordersApi } from '../api/ordersApi';
 import { salesOrdersApi } from '../api/salesOrdersApi';
@@ -17,6 +18,7 @@ import { customersApi } from '../api/customersApi';
 import { productsApi } from '../api/productsApi';
 import { companyApi } from '../api/companyApi';
 import { invoicesApi } from '../api/invoicesApi';
+import { projectsApi } from '../api/projectsApi';
 import {
   SalesOrder,
   Customer,
@@ -35,6 +37,7 @@ import { PrintPreviewModal, exportToCsv } from '../components/common/PrintPrevie
 import { useAuth } from '../context/AuthContext';
 import { pdfApi } from '../api/pdfApi1';
 import { CashRegisterSelect } from '../components/common/CashRegisterSelect';
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
 // ═══════════════════════════════════════════════════════════════════════════
@@ -48,6 +51,12 @@ interface DraftItem {
   tax_rate: number;
   unit_id: string | null;
   conversion_factor: number;
+}
+
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
 }
 
 const uid = () => `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -80,6 +89,7 @@ export const SalesOrdersPage: React.FC = () => {
     total: 0,
   });
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,15 +97,17 @@ export const SalesOrdersPage: React.FC = () => {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
 
   // Create Modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedCurrencyId, setSelectedCurrencyId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState<DraftItem[]>([]);
 
-  // 🆕 Payment & Discount
+  // Payment & Discount
   const [paymentType, setPaymentType] = useState<'cash' | 'credit' | 'partial'>('cash');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bank' | 'cheque'>('cash');
   const [paidAmount, setPaidAmount] = useState<number>(0);
@@ -117,8 +129,8 @@ export const SalesOrdersPage: React.FC = () => {
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invoiceDueDate, setInvoiceDueDate] = useState('');
 
-
   const [cashRegisterId, setCashRegisterId] = useState<string | null>(null);
+
   // ══════════════════════════════════════════════════════════════════════
   // Load Data
   // ══════════════════════════════════════════════════════════════════════
@@ -133,11 +145,19 @@ export const SalesOrdersPage: React.FC = () => {
             ? undefined
             : (statusFilter as 'draft' | 'confirmed' | 'invoiced' | 'cancelled');
 
-        const [ordersRes, custRes, prodRes, curRes] = await Promise.all([
-          ordersApi.listSalesOrders({ status: statusParam, page, limit: 15 }),
+        const [ordersRes, custRes, prodRes, curRes, projRes] = await Promise.all([
+          ordersApi.listSalesOrders({
+            status: statusParam,
+            project_id: projectFilter || undefined,
+            page,
+            limit: 15,
+          } as any),
           customersApi.list({ is_active: true, limit: 100 }),
           productsApi.list({ is_active: true, limit: 100 }),
           companyApi.listCurrencies(),
+          projectsApi?.listProjects
+            ? projectsApi.listProjects({ page, limit: 20 }).catch(() => null)
+            : Promise.resolve(null),
         ]);
 
         setOrders(ordersRes.items);
@@ -145,18 +165,36 @@ export const SalesOrdersPage: React.FC = () => {
         setCustomers(custRes.items);
         setProducts(prodRes.items);
         setCurrencies(curRes);
+
+        if (projRes) {
+          const projList = Array.isArray(projRes)
+            ? projRes
+            : (projRes as any)?.items || (projRes as any)?.data?.items || [];
+          setProjects(projList);
+        }
       } catch (err: any) {
         setError(err.message || 'فشل تحميل أوامر البيع');
       } finally {
         setIsLoading(false);
       }
     },
-    [statusFilter]
+    [statusFilter, projectFilter]
   );
 
   useEffect(() => {
     loadData(1);
-  }, [statusFilter]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadData]);
+
+  const getProjectDisplay = (ord: any) => {
+    if (ord?.project_name) {
+      return ord.project_number ? `${ord.project_number} — ${ord.project_name}` : ord.project_name;
+    }
+    if (ord?.project_id) {
+      const found = projects.find((p) => p.id === ord.project_id);
+      return found ? (found.project_number ? `${found.project_number} — ${found.name}` : found.name) : null;
+    }
+    return null;
+  };
 
   // ══════════════════════════════════════════════════════════════════════
   // Item helpers
@@ -180,10 +218,10 @@ export const SalesOrdersPage: React.FC = () => {
 
     setSelectedCustomerId(firstCust);
     setSelectedCurrencyId(firstCur);
+    setSelectedProjectId(projectFilter || '');
     setOrderDate(new Date().toISOString().slice(0, 10));
     setItems(firstProd ? [buildDefaultItem(firstProd)] : []);
 
-    // 🆕 Reset
     setPaymentType('cash');
     setPaymentMethod('cash');
     setPaidAmount(0);
@@ -266,12 +304,10 @@ export const SalesOrdersPage: React.FC = () => {
     }, 0);
   }, [items]);
 
-  // 🆕 إجمالي الخصم (على الفاتورة)
   const discountTotal = useMemo(() => {
     return subtotal * (invoiceDiscountRate / 100);
   }, [subtotal, invoiceDiscountRate]);
 
-  // 🆕 الصافي بعد الخصم
   const netAfterDiscount = useMemo(() => {
     return subtotal - discountTotal;
   }, [subtotal, discountTotal]);
@@ -283,7 +319,6 @@ export const SalesOrdersPage: React.FC = () => {
     }, 0);
   }, [items]);
 
-  // 🆕 الإجمالي النهائي
   const grandTotal = useMemo(() => {
     return netAfterDiscount + taxTotal;
   }, [netAfterDiscount, taxTotal]);
@@ -312,7 +347,6 @@ export const SalesOrdersPage: React.FC = () => {
       return;
     }
 
-    // ✅ التحقق من نوع الدفع
     if (paymentType === 'partial' && paidAmount <= 0) {
       setFormError('يرجى إدخال المبلغ المدفوع');
       return;
@@ -330,10 +364,10 @@ export const SalesOrdersPage: React.FC = () => {
       await ordersApi.createSalesOrder({
         customer_id: selectedCustomerId,
         currency_id: selectedCurrencyId,
+        project_id: selectedProjectId || null,
         cash_register_id: paymentType !== 'credit' && paymentMethod === 'cash' ? cashRegisterId : null,
         order_date: orderDate,
 
-        // 🆕 الحقول الجديدة
         payment_type: paymentType,
         payment_method: paymentMethod,
         payment_terms_days: paymentType === 'credit' ? 30 : 0,
@@ -351,7 +385,7 @@ export const SalesOrdersPage: React.FC = () => {
             ? { unit_id: it.unit_id, conversion_factor: Number(it.conversion_factor) || 1 }
             : {}),
         })),
-      });
+      } as any);
 
       setIsCreateOpen(false);
       loadData(1);
@@ -382,7 +416,6 @@ export const SalesOrdersPage: React.FC = () => {
     }
   };
 
-  
   const handleSubmitOrder = async () => {
     if (!selectedOrder) return;
     setActionLoading(true);
@@ -456,9 +489,10 @@ export const SalesOrdersPage: React.FC = () => {
   // ══════════════════════════════════════════════════════════════════════
 
   const handleExportCsv = () => {
-    const exportData = orders.map((o) => ({
+    const exportData = orders.map((o: any) => ({
       'رقم أمر البيع': o.order_number,
       العميل: o.customer_name || '',
+      المشروع: getProjectDisplay(o) || '',
       التاريخ: o.order_date ? String(o.order_date).slice(0, 10) : '',
       'المبلغ الصافي': o.subtotal,
       الضريبة: o.tax_total,
@@ -506,24 +540,44 @@ export const SalesOrdersPage: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-600">تصفية حسب الحالة:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
-          >
-           <option value="all">جميع الحالات</option>
-            <option value="draft">المسودات (Draft)</option>
-            <option value="pending_approval">بانتظار الاعتماد</option>
-            <option value="approved">معتمد</option>
-            <option value="returned_for_edit">معاد للتعديل</option>
-            <option value="rejected">مرفوض</option>
-            <option value="confirmed">المؤكدة (Confirmed)</option>
-            <option value="invoiced">المفوترة (Invoiced)</option>
-            <option value="cancelled">الملغاة (Cancelled)</option>
-          </select>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-600">تصفية حسب الحالة:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="all">جميع الحالات</option>
+              <option value="draft">المسودات (Draft)</option>
+              <option value="pending_approval">بانتظار الاعتماد</option>
+              <option value="approved">معتمد</option>
+              <option value="returned_for_edit">معاد للتعديل</option>
+              <option value="rejected">مرفوض</option>
+              <option value="confirmed">المؤكدة (Confirmed)</option>
+              <option value="invoiced">المفوترة (Invoiced)</option>
+              <option value="cancelled">الملغاة (Cancelled)</option>
+            </select>
+          </div>
+
+          {projects.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <FolderKanban className="w-4 h-4 text-slate-400" />
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">جميع المشاريع</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <button
@@ -559,6 +613,7 @@ export const SalesOrdersPage: React.FC = () => {
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
                     <th className="py-3 px-4">رقم الأمر</th>
                     <th className="py-3 px-4">العميل</th>
+                    <th className="py-3 px-4">المشروع</th>
                     <th className="py-3 px-4">تاريخ الطلب</th>
                     <th className="py-3 px-4 text-center">المبلغ الإجمالي</th>
                     <th className="py-3 px-4 text-center">الحالة</th>
@@ -566,45 +621,57 @@ export const SalesOrdersPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {orders.map((o) => (
-                    <tr key={o.id} className="hover:bg-slate-50/50 transition">
-                      <td className="py-3.5 px-4 font-bold text-slate-900 font-mono">
-                        SO#{o.order_number}
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-800">
-                        {o.customer_name || 'عميل عام'}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 font-mono">
-                        {o.order_date ? String(o.order_date).slice(0, 10) : '-'}
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-bold text-slate-900 font-mono">
-                        {Number(o.total || 0).toLocaleString()} {baseCurrency}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <StatusBadge status={o.status} />
-                      </td>
-                      <td className="py-3.5 px-4 text-left">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => pdfApi.previewSalesOrder(o.id)}
-                            title="عرض PDF"
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
-                          >
-                            <FileText className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openDetailsModal(o)}
-                            title="عرض التفاصيل والبنود"
-                            className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {orders.map((o: any) => {
+                    const projLabel = getProjectDisplay(o);
+                    return (
+                      <tr key={o.id} className="hover:bg-slate-50/50 transition">
+                        <td className="py-3.5 px-4 font-bold text-slate-900 font-mono">
+                          SO#{o.order_number}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-slate-800">
+                          {o.customer_name || 'عميل عام'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
+                          {projLabel ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {projLabel}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 font-mono">
+                          {o.order_date ? String(o.order_date).slice(0, 10) : '-'}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-bold text-slate-900 font-mono">
+                          {Number(o.total || 0).toLocaleString()} {baseCurrency}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <StatusBadge status={o.status} />
+                        </td>
+                        <td className="py-3.5 px-4 text-left">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => pdfApi.previewSalesOrder(o.id)}
+                              title="عرض PDF"
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDetailsModal(o)}
+                              title="عرض التفاصيل والبنود"
+                              className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -629,7 +696,7 @@ export const SalesOrdersPage: React.FC = () => {
 
         <form onSubmit={handleCreateSubmit} className="space-y-5">
           {/* Top Fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 ${projects.length > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">العميل *</label>
               <select
@@ -672,9 +739,27 @@ export const SalesOrdersPage: React.FC = () => {
                 ))}
               </select>
             </div>
+
+            {projects.length > 0 && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">المشروع (اختياري)</label>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="">بدون مشروع</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {/* 🆕 Payment Fields */}
+          {/* Payment Fields */}
           <div className="p-4 rounded-xl bg-blue-50/40 border border-blue-200">
             <h4 className="text-xs font-black text-blue-950 mb-3">💳 تفاصيل الدفع</h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -693,8 +778,6 @@ export const SalesOrdersPage: React.FC = () => {
                 </select>
               </div>
 
-             
-
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   طريقة الدفع
@@ -710,7 +793,6 @@ export const SalesOrdersPage: React.FC = () => {
                 </select>
               </div>
 
-               {/* يظهر عند اختيار الدفع بالصندوق */}
               {paymentType !== 'credit' && paymentMethod === 'cash' && (
                 <CashRegisterSelect
                   value={cashRegisterId}
@@ -797,7 +879,6 @@ export const SalesOrdersPage: React.FC = () => {
                           </select>
                         </td>
 
-                        {/* الوحدة */}
                         <td className="p-2 text-center">
                           <select
                             value={it.unit_id || ''}
@@ -899,7 +980,7 @@ export const SalesOrdersPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 🆕 Totals */}
+          {/* Totals */}
           <div className="flex justify-end p-4 rounded-xl bg-slate-50 border border-slate-200">
             <div className="w-80 space-y-1.5 text-xs text-slate-600">
               <div className="flex justify-between">
@@ -909,7 +990,6 @@ export const SalesOrdersPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* 🆕 خصم الفاتورة */}
               <div className="flex justify-between items-center gap-2 py-1">
                 <div className="flex items-center gap-1">
                   <span>خصم الفاتورة:</span>
@@ -998,6 +1078,14 @@ export const SalesOrdersPage: React.FC = () => {
                   {selectedOrder.customer_name || 'عميل عام'}
                 </span>
               </div>
+              {getProjectDisplay(selectedOrder) && (
+                <div>
+                  <span className="text-slate-400 block mb-0.5">المشروع</span>
+                  <span className="font-bold text-indigo-700 text-sm">
+                    {getProjectDisplay(selectedOrder)}
+                  </span>
+                </div>
+              )}
               <div>
                 <span className="text-slate-400 block mb-0.5">تاريخ الأمر</span>
                 <span className="font-mono font-semibold text-slate-800">
@@ -1219,6 +1307,9 @@ export const SalesOrdersPage: React.FC = () => {
             total: Number(it.line_total),
           }))}
           summary={[
+            ...(getProjectDisplay(selectedOrder)
+              ? [{ label: 'المشروع', value: getProjectDisplay(selectedOrder)! }]
+              : []),
             { label: 'المجموع الصافي', value: Number(selectedOrder.subtotal || 0) },
             { label: 'ضريبة المخرجات', value: Number(selectedOrder.tax_total || 0) },
             { label: 'الإجمالي النهائي', value: Number(selectedOrder.total || 0), isTotal: true },

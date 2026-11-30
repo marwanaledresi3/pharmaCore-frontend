@@ -1,9 +1,19 @@
+// api/authApi.ts
 import { request } from './client';
-import { User, Company } from '../types';
+import { User } from '../types';
 
 export interface LoginResponse {
   user: User;
   token: string;
+}
+
+export interface PublicIndustry {
+  id: string;
+  code: string;
+  name: string;
+  name_en?: string;
+  description?: string;
+  icon?: string;
 }
 
 export interface RegisterCompanyPayload {
@@ -13,6 +23,9 @@ export interface RegisterCompanyPayload {
     currency_code: string;
     tax_number?: string;
     address?: string;
+    industry_id?: string;
+    industry_code?: string;
+    industry_ids?: string[];
     logo_url?: string;
   };
   owner: {
@@ -23,6 +36,12 @@ export interface RegisterCompanyPayload {
 }
 
 export const authApi = {
+  getIndustries: async (): Promise<PublicIndustry[]> => {
+    return request<PublicIndustry[]>('/auth/industries', {
+      skipAuth: true,
+    });
+  },
+
   login: async (email: string, password: string): Promise<LoginResponse> => {
     return request<LoginResponse>('/auth/login', {
       method: 'POST',

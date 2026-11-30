@@ -1,6 +1,15 @@
 import React from 'react';
 import {
-  RefreshCw, Wallet, XCircle, CheckCircle2, Printer, FileText, AlertCircle, QrCode,Send,
+  RefreshCw,
+  Wallet,
+  XCircle,
+  CheckCircle2,
+  Printer,
+  FileText,
+  AlertCircle,
+  QrCode,
+  Send,
+  FolderKanban,
 } from 'lucide-react';
 import { PurchaseOrder, Supplier } from '../../../types';
 import { PaymentMethod, PaymentType } from '../../../api/ordersApi';
@@ -14,10 +23,17 @@ import { SupplierKindBadge } from './SupplierKindBadge';
 import { pdfApi } from '../../../api/pdfApi1';
 import { QRData } from '../types';
 
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
+
 interface Props {
   isOpen: boolean;
   order: PurchaseOrder | null;
   suppliers: Supplier[];
+  projects?: ProjectOption[];
   isLoading: boolean;
   actionLoading: boolean;
   baseCurrency: string;
@@ -35,6 +51,7 @@ export const DetailsModal: React.FC<Props> = ({
   isOpen,
   order,
   suppliers,
+  projects = [],
   isLoading,
   actionLoading,
   baseCurrency,
@@ -49,6 +66,22 @@ export const DetailsModal: React.FC<Props> = ({
 }) => {
   if (!order) return null;
 
+  const ordAny = order as any;
+  const projectDisplay = ordAny.project_name
+    ? ordAny.project_number
+      ? `${ordAny.project_number} — ${ordAny.project_name}`
+      : ordAny.project_name
+    : ordAny.project_id
+    ? (() => {
+        const found = projects.find((p) => p.id === ordAny.project_id);
+        return found
+          ? found.project_number
+            ? `${found.project_number} — ${found.name}`
+            : found.name
+          : null;
+      })()
+    : null;
+
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`تفاصيل: PO#${order.order_number}`} maxWidth="4xl">
       <div className="space-y-6">
@@ -59,7 +92,7 @@ export const DetailsModal: React.FC<Props> = ({
         )}
 
         {/* Metadata */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+        <div className={`grid grid-cols-2 ${projectDisplay ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs`}>
           <div>
             <span className="text-slate-400 block mb-0.5">المورد</span>
             <div className="flex items-center gap-1 flex-wrap">
@@ -71,6 +104,17 @@ export const DetailsModal: React.FC<Props> = ({
               />
             </div>
           </div>
+
+          {projectDisplay && (
+            <div>
+              <span className="text-slate-400 block mb-0.5">المشروع</span>
+              <span className="inline-flex items-center gap-1 font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
+                <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                {projectDisplay}
+              </span>
+            </div>
+          )}
+
           <div>
             <span className="text-slate-400 block mb-0.5">التاريخ</span>
             <span className="font-mono font-semibold text-slate-800">

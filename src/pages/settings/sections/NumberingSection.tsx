@@ -12,6 +12,19 @@ interface NumberingSettings {
   numbering_expense_prefix: string;
   numbering_return_prefix: string;
   numbering_journal_prefix: string;
+  numbering_bom_prefix: string;
+  numbering_production_order_prefix: string;
+  numbering_consumption_prefix: string;
+  numbering_production_output_prefix: string;
+  numbering_qc_prefix: string;
+  numbering_project_prefix: string;
+  numbering_variation_order_prefix: string;
+  numbering_progress_claim_prefix: string;
+  numbering_sub_contract_prefix: string;
+  numbering_sub_bill_prefix: string;
+  numbering_project_mat_issue_prefix: string;
+  numbering_service_contract_prefix: string;
+  numbering_work_order_prefix: string;
   numbering_padding: number;
   numbering_reset_yearly: boolean;
 }
@@ -24,6 +37,19 @@ const DEFAULTS: NumberingSettings = {
   numbering_expense_prefix: 'EXP-',
   numbering_return_prefix: 'RET-',
   numbering_journal_prefix: 'JE-',
+  numbering_bom_prefix: 'BOM-',
+  numbering_production_order_prefix: 'MO-',
+  numbering_consumption_prefix: 'CON-',
+  numbering_production_output_prefix: 'OUT-',
+  numbering_qc_prefix: 'QC-',
+  numbering_project_prefix: 'PRJ-',
+  numbering_variation_order_prefix: 'VO-',
+  numbering_progress_claim_prefix: 'CLM-',
+  numbering_sub_contract_prefix: 'SBC-',
+  numbering_sub_bill_prefix: 'SBL-',
+  numbering_project_mat_issue_prefix: 'PMI-',
+  numbering_service_contract_prefix: 'SC-',
+  numbering_work_order_prefix: 'WO-',
   numbering_padding: 4,
   numbering_reset_yearly: false,
 };
@@ -40,6 +66,19 @@ const PREFIX_FIELDS: Array<{
   { key: 'numbering_expense_prefix', label: 'المصروفات', example: 'EXP-' },
   { key: 'numbering_return_prefix', label: 'المرتجعات', example: 'RET-' },
   { key: 'numbering_journal_prefix', label: 'القيود اليومية', example: 'JE-' },
+  { key: 'numbering_bom_prefix', label: 'قوائم المواد (BOM)', example: 'BOM-' },
+  { key: 'numbering_production_order_prefix', label: 'أوامر الإنتاج', example: 'MO-' },
+  { key: 'numbering_consumption_prefix', label: 'صرف مواد الإنتاج', example: 'CON-' },
+  { key: 'numbering_production_output_prefix', label: 'استلام الإنتاج', example: 'OUT-' },
+  { key: 'numbering_qc_prefix', label: 'مراقبة الجودة (QC)', example: 'QC-' },
+  { key: 'numbering_project_prefix', label: 'المشاريع', example: 'PRJ-' },
+  { key: 'numbering_variation_order_prefix', label: 'أوامر التغيير', example: 'VO-' },
+  { key: 'numbering_progress_claim_prefix', label: 'مستخلصات العملاء', example: 'CLM-' },
+  { key: 'numbering_sub_contract_prefix', label: 'عقود مقاولي الباطن', example: 'SBC-' },
+  { key: 'numbering_sub_bill_prefix', label: 'مستخلصات مقاولي الباطن', example: 'SBL-' },
+  { key: 'numbering_project_mat_issue_prefix', label: 'صرف مواد المواقع', example: 'PMI-' },
+  { key: 'numbering_service_contract_prefix', label: 'عقود الخدمات', example: 'SC-' },
+  { key: 'numbering_work_order_prefix', label: 'أوامر العمل', example: 'WO-' },
 ];
 
 export const NumberingSection: React.FC = () => {

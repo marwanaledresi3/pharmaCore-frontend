@@ -8,14 +8,15 @@ import {
   Eye,
   CheckCircle2,
   XCircle,
-  Trash2,
   Printer,
+  FolderKanban,
 } from 'lucide-react';
 import { ordersApi, PaymentMethod, PaymentType } from '../../api/ordersApi';
 import { suppliersApi } from '../../api/suppliersApi';
 import { productsApi } from '../../api/productsApi';
 import { companyApi } from '../../api/companyApi';
 import { invoicesApi } from '../../api/invoicesApi';
+import { projectsApi } from '../../api/projectsApi';
 import { b2bApi } from '../../api/b2bApi';
 import {
   PurchaseOrder,
@@ -37,9 +38,16 @@ import { pdfApi } from '../../api/pdfApi1';
 import { CreateOrderModal } from './CreateOrderModal';
 import { CatalogProduct, DraftItem } from './types';
 import { purchaseOrdersApi } from '../../api/purchaseOrdersApi';
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Helpers
 // ═══════════════════════════════════════════════════════════════════════════
+
+interface ProjectOption {
+  id: string;
+  name: string;
+  project_number?: string;
+}
 
 const uid = () =>
   `d_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -69,6 +77,7 @@ export const PurchaseOrdersPage: React.FC = () => {
     total: 0,
   });
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +85,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const [isCatalogLoading, setIsCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -84,6 +94,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [selectedCurrencyId, setSelectedCurrencyId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState<DraftItem[]>([]);
 
@@ -117,17 +128,16 @@ export const PurchaseOrdersPage: React.FC = () => {
 
   const [cashRegisterId, setCashRegisterId] = useState<string | null>(null);
 
+  const currentSupplier = useMemo(
+    () => suppliers.find((s) => s.id === selectedSupplierId),
+    [suppliers, selectedSupplierId]
+  );
+  const currentSupplierNetCheck = useMemo(
+    () => b2bApi.isNetworkSupplier(currentSupplier),
+    [currentSupplier]
+  );
+  const isNetworkSupplier = currentSupplierNetCheck.isNetwork;
 
-    const currentSupplier = useMemo(
-      () => suppliers.find((s) => s.id === selectedSupplierId),
-      [suppliers, selectedSupplierId]
-    );
-    const currentSupplierNetCheck = useMemo(
-      () => b2bApi.isNetworkSupplier(currentSupplier),
-      [currentSupplier]
-    );
-    const isNetworkSupplier = currentSupplierNetCheck.isNetwork;
-  
   // ══════════════════════════════════════════════════════════════════════
   // Load Data
   // ══════════════════════════════════════════════════════════════════════
@@ -142,33 +152,60 @@ export const PurchaseOrdersPage: React.FC = () => {
             ? undefined
             : (statusFilter as PurchaseOrder['status']);
 
-        const [ordersRes, suppRes, prodRes, curRes] = await Promise.all([
-          ordersApi.listPurchaseOrders({ status: statusParam, page, limit: 15 }),
+        const [ordersRes, suppRes, prodRes, curRes, projRes] = await Promise.all([
+          ordersApi.listPurchaseOrders({
+            status: statusParam,
+            project_id: projectFilter || undefined,
+            page,
+            limit: 15,
+          } as any),
           suppliersApi.list({ is_active: true, limit: 100 }),
           productsApi.list({ is_active: true, limit: 100 }),
           companyApi.listCurrencies(),
+          projectsApi?.listProjects
+            ? projectsApi.listProjects({ page, limit: 20  }).catch(() => null)
+            : Promise.resolve(null),
         ]);
 
-        // ✅ التحقق من النوع
         setOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.items || []);
         setPagination(
-          Array.isArray(ordersRes) ? { page: 1, limit: 15, total: ordersRes.length } : ordersRes.pagination
+          Array.isArray(ordersRes)
+            ? { page: 1, limit: 15, total: ordersRes.length }
+            : ordersRes.pagination
         );
         setSuppliers(Array.isArray(suppRes) ? suppRes : suppRes.items || []);
         setProducts(Array.isArray(prodRes) ? prodRes : prodRes.items || []);
         setCurrencies(curRes || []);
+
+        if (projRes) {
+          const projList = Array.isArray(projRes)
+            ? projRes
+            : (projRes as any)?.items || (projRes as any)?.data?.items || [];
+          setProjects(projList);
+        }
       } catch (err: any) {
         setError(err.message || 'فشل تحميل أوامر الشراء');
       } finally {
         setIsLoading(false);
       }
     },
-    [statusFilter]
+    [statusFilter, projectFilter]
   );
 
   useEffect(() => {
     loadData(1);
-  }, [statusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadData]);
+
+  const getProjectDisplay = (ord: any) => {
+    if (ord?.project_name) {
+      return ord.project_number ? `${ord.project_number} — ${ord.project_name}` : ord.project_name;
+    }
+    if (ord?.project_id) {
+      const found = projects.find((p) => p.id === ord.project_id);
+      return found ? (found.project_number ? `${found.project_number} — ${found.name}` : found.name) : null;
+    }
+    return null;
+  };
 
   // ══════════════════════════════════════════════════════════════════════
   // Load Catalog (للمورد الشبكي)
@@ -184,7 +221,6 @@ export const PurchaseOrdersPage: React.FC = () => {
     const check = b2bApi.isNetworkSupplier(supplier);
 
     if (!check.isNetwork) {
-      // مورد محلي → استخدم المنتجات العادية
       setCatalog(
         products.map((p) => ({
           id: p.id,
@@ -201,18 +237,17 @@ export const PurchaseOrdersPage: React.FC = () => {
       return;
     }
 
-    // مورد شبكي → جلب الكتالوج من API
     setIsCatalogLoading(true);
     setCatalogError(null);
     (async () => {
       try {
         const res = await b2bApi.getCompanyStock(selectedSupplierId);
         setCatalog(
-  (res || []).map(p => ({
-    ...p,
-    barcode: p.barcode ?? undefined,
-  })) as CatalogProduct[]
-);
+          (res || []).map((p) => ({
+            ...p,
+            barcode: p.barcode ?? undefined,
+          })) as CatalogProduct[]
+        );
       } catch (err: any) {
         setCatalogError(err.message || 'فشل تحميل كتالوج المورد');
         setCatalog([]);
@@ -235,8 +270,6 @@ export const PurchaseOrdersPage: React.FC = () => {
     tax_rate: 0,
     unit_id: null,
     conversion_factor: 1,
-
-    // ✅ حقول المشتريات
     batch_number: '',
     expiry_date: '',
   });
@@ -247,10 +280,10 @@ export const PurchaseOrdersPage: React.FC = () => {
 
     setSelectedSupplierId(firstSupp);
     setSelectedCurrencyId(firstCur);
+    setSelectedProjectId(projectFilter || '');
     setOrderDate(new Date().toISOString().slice(0, 10));
     setItems([]);
 
-    // ✅ Reset
     setPaymentType('credit');
     setPaymentMethod('cash');
     setPaymentTermsDays(30);
@@ -372,7 +405,6 @@ export const PurchaseOrdersPage: React.FC = () => {
     if (!selectedCurrencyId) return setFormError('يرجى اختيار العملة');
     if (items.length === 0) return setFormError('يجب إضافة بند واحد على الأقل');
 
-    // ✅ التحقق من payment_type
     if (paymentType === 'partial' && (paidAmount <= 0 || paidAmount >= grandTotal)) {
       return setFormError('المبلغ المدفوع يجب أن يكون بين 0 والإجمالي');
     }
@@ -385,17 +417,16 @@ export const PurchaseOrdersPage: React.FC = () => {
       await ordersApi.createPurchaseOrder({
         supplier_id: selectedSupplierId,
         currency_id: selectedCurrencyId,
+        project_id: selectedProjectId || null,
         cash_register_id: paymentType !== 'credit' && paymentMethod === 'cash' ? cashRegisterId : null,
         order_date: orderDate,
 
-        // ✅ Payment & Discount
         payment_type: paymentType,
         payment_method: paymentMethod,
         payment_terms_days: paymentTermsDays,
         paid_amount: paymentType === 'cash' ? grandTotal : paidAmount,
         discount_rate: invoiceDiscountRate,
 
-        // ✅ Supplier invoice
         supplier_invoice_number: supplierInvoiceNumber.trim() || undefined,
         supplier_invoice_date: supplierInvoiceDate || undefined,
 
@@ -412,7 +443,7 @@ export const PurchaseOrdersPage: React.FC = () => {
             ? { unit_id: it.unit_id, conversion_factor: Number(it.conversion_factor) || 1 }
             : {}),
         })),
-      });
+      } as any);
 
       setIsCreateOpen(false);
       loadData(1);
@@ -516,9 +547,10 @@ export const PurchaseOrdersPage: React.FC = () => {
   // ══════════════════════════════════════════════════════════════════════
 
   const handleExportCsv = () => {
-    const exportData = orders.map((o) => ({
+    const exportData = orders.map((o: any) => ({
       'رقم الأمر': o.order_number,
       المورد: o.supplier_name || '',
+      المشروع: getProjectDisplay(o) || '',
       التاريخ: o.order_date ? String(o.order_date).slice(0, 10) : '',
       'المبلغ الصافي': o.subtotal,
       الضريبة: o.tax_total,
@@ -566,24 +598,44 @@ export const PurchaseOrdersPage: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-600">تصفية حسب الحالة:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
-          >
-            <option value="all">جميع الحالات</option>
-            <option value="draft">المسودات</option>
-            <option value="pending_approval">بانتظار الموافقة</option>
-            <option value="approved">تمت الموافقة</option>
-            <option value="returned_for_edit">معاد للتعديل</option>
-            <option value="rejected">مرفوض</option>
-            <option value="confirmed">المؤكدة</option>
-            <option value="invoiced">المفوترة</option>
-            <option value="cancelled">الملغاة</option>
-          </select>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-600">تصفية حسب الحالة:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="all">جميع الحالات</option>
+              <option value="draft">المسودات</option>
+              <option value="pending_approval">بانتظار الموافقة</option>
+              <option value="approved">تمت الموافقة</option>
+              <option value="returned_for_edit">معاد للتعديل</option>
+              <option value="rejected">مرفوض</option>
+              <option value="confirmed">المؤكدة</option>
+              <option value="invoiced">المفوترة</option>
+              <option value="cancelled">الملغاة</option>
+            </select>
+          </div>
+
+          {projects.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <FolderKanban className="w-4 h-4 text-slate-400" />
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">جميع المشاريع</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <button
@@ -619,6 +671,7 @@ export const PurchaseOrdersPage: React.FC = () => {
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
                     <th className="py-3 px-4">رقم الأمر</th>
                     <th className="py-3 px-4">المورد</th>
+                    <th className="py-3 px-4">المشروع</th>
                     <th className="py-3 px-4">تاريخ الطلب</th>
                     <th className="py-3 px-4 text-center">الإجمالي</th>
                     <th className="py-3 px-4 text-center">الحالة</th>
@@ -626,45 +679,57 @@ export const PurchaseOrdersPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {orders.map((o) => (
-                    <tr key={o.id} className="hover:bg-slate-50/50 transition">
-                      <td className="py-3.5 px-4 font-bold text-slate-900 font-mono">
-                        PO#{o.order_number}
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-800">
-                        {o.supplier_name || 'مورد'}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 font-mono">
-                        {o.order_date ? String(o.order_date).slice(0, 10) : '-'}
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-bold text-slate-900 font-mono">
-                        {Number(o.total || 0).toLocaleString()} {baseCurrency}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <StatusBadge status={o.status} />
-                      </td>
-                      <td className="py-3.5 px-4 text-left">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => pdfApi.previewPurchaseOrder(o.id)}
-                            title="عرض PDF"
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
-                          >
-                            <FileText className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openDetailsModal(o)}
-                            title="عرض التفاصيل"
-                            className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {orders.map((o: any) => {
+                    const projLabel = getProjectDisplay(o);
+                    return (
+                      <tr key={o.id} className="hover:bg-slate-50/50 transition">
+                        <td className="py-3.5 px-4 font-bold text-slate-900 font-mono">
+                          PO#{o.order_number}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-slate-800">
+                          {o.supplier_name || 'مورد'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
+                          {projLabel ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {projLabel}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 font-mono">
+                          {o.order_date ? String(o.order_date).slice(0, 10) : '-'}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-bold text-slate-900 font-mono">
+                          {Number(o.total || 0).toLocaleString()} {baseCurrency}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <StatusBadge status={o.status} />
+                        </td>
+                        <td className="py-3.5 px-4 text-left">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => pdfApi.previewPurchaseOrder(o.id)}
+                              title="عرض PDF"
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDetailsModal(o)}
+                              title="عرض التفاصيل"
+                              className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -677,57 +742,59 @@ export const PurchaseOrdersPage: React.FC = () => {
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* Create Modal */}
       {/* ═══════════════════════════════════════════════════════════════ */}
-     <CreateOrderModal
-          isOpen={isCreateOpen}
-          onClose={() => setIsCreateOpen(false)}
-          suppliers={suppliers}
-          currencies={currencies}
-          catalog={catalog}
-          isCatalogLoading={isCatalogLoading}
-          catalogError={catalogError}
-          baseCurrency={baseCurrency}
-          selectedSupplierId={selectedSupplierId}
-          selectedCurrencyId={selectedCurrencyId}
-          orderDate={orderDate}
-          paymentType={paymentType}
-          paymentMethod={paymentMethod}
-          paymentTermsDays={paymentTermsDays}
-          paidAmount={paidAmount}
-          supplierInvoiceNumber={supplierInvoiceNumber}
-          supplierInvoiceDate={supplierInvoiceDate}
-          defaultMarginRate={defaultMarginRate}
-          invoiceDiscountRate={invoiceDiscountRate}
-          items={items}
-          formLoading={formLoading}
-          formError={formError}
-          validationDetails={validationDetails}
-          onChangeSupplier={setSelectedSupplierId}
-          onChangeCurrency={setSelectedCurrencyId}
-          onChangeOrderDate={setOrderDate}
-
-          // 👈 ضع هذا الكود هنا تماماً داخل onChangePayment:
-          cashRegisterId={cashRegisterId}
-          onChangePayment={(patch) => {
-            if (patch.paymentType !== undefined) setPaymentType(patch.paymentType);
-            if (patch.paymentMethod !== undefined) setPaymentMethod(patch.paymentMethod);
-            if (patch.paymentTermsDays !== undefined) setPaymentTermsDays(patch.paymentTermsDays);
-            if (patch.paidAmount !== undefined) setPaidAmount(patch.paidAmount);
-            if (patch.cashRegisterId !== undefined) setCashRegisterId(patch.cashRegisterId); // 👈 استقباله هنا وتحديث الـ State
-          }}
-          
-          onChangeSupplierInvoice={(patch) => {
-            if (patch.invoiceNumber !== undefined) setSupplierInvoiceNumber(patch.invoiceNumber);
-            if (patch.invoiceDate !== undefined) setSupplierInvoiceDate(patch.invoiceDate);
-          }}
-          onChangeDefaultMargin={setDefaultMarginRate}
-          onChangeInvoiceDiscount={setInvoiceDiscountRate}
-          onAddRow={addItemRow}
-          onRemoveRow={removeItemRow}
-          onChangeItem={updateItemRow}
-          onProductChange={handleProductChange}
-          onUnitChange={handleUnitChange}
-          onSubmit={handleCreateSubmit}
-        />
+      <CreateOrderModal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        suppliers={suppliers}
+        currencies={currencies}
+        catalog={catalog}
+        isCatalogLoading={isCatalogLoading}
+        catalogError={catalogError}
+        baseCurrency={baseCurrency}
+        selectedSupplierId={selectedSupplierId}
+        selectedCurrencyId={selectedCurrencyId}
+        orderDate={orderDate}
+        paymentType={paymentType}
+        paymentMethod={paymentMethod}
+        paymentTermsDays={paymentTermsDays}
+        paidAmount={paidAmount}
+        supplierInvoiceNumber={supplierInvoiceNumber}
+        supplierInvoiceDate={supplierInvoiceDate}
+        defaultMarginRate={defaultMarginRate}
+        invoiceDiscountRate={invoiceDiscountRate}
+        items={items}
+        formLoading={formLoading}
+        formError={formError}
+        validationDetails={validationDetails}
+        onChangeSupplier={setSelectedSupplierId}
+        onChangeCurrency={setSelectedCurrencyId}
+        onChangeOrderDate={setOrderDate}
+        cashRegisterId={cashRegisterId}
+        onChangePayment={(patch) => {
+          if (patch.paymentType !== undefined) setPaymentType(patch.paymentType);
+          if (patch.paymentMethod !== undefined) setPaymentMethod(patch.paymentMethod);
+          if (patch.paymentTermsDays !== undefined) setPaymentTermsDays(patch.paymentTermsDays);
+          if (patch.paidAmount !== undefined) setPaidAmount(patch.paidAmount);
+          if (patch.cashRegisterId !== undefined) setCashRegisterId(patch.cashRegisterId);
+        }}
+        onChangeSupplierInvoice={(patch) => {
+          if (patch.invoiceNumber !== undefined) setSupplierInvoiceNumber(patch.invoiceNumber);
+          if (patch.invoiceDate !== undefined) setSupplierInvoiceDate(patch.invoiceDate);
+        }}
+        onChangeDefaultMargin={setDefaultMarginRate}
+        onChangeInvoiceDiscount={setInvoiceDiscountRate}
+        onAddRow={addItemRow}
+        onRemoveRow={removeItemRow}
+        onChangeItem={updateItemRow}
+        onProductChange={handleProductChange}
+        onUnitChange={handleUnitChange}
+        onSubmit={handleCreateSubmit}
+        {...({
+          projects,
+          selectedProjectId,
+          onChangeProject: setSelectedProjectId,
+        } as any)}
+      />
 
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* Details Modal */}
@@ -747,6 +814,14 @@ export const PurchaseOrdersPage: React.FC = () => {
                   {selectedOrder.supplier_name || 'مورد'}
                 </span>
               </div>
+              {getProjectDisplay(selectedOrder) && (
+                <div>
+                  <span className="text-slate-400 block mb-0.5">المشروع</span>
+                  <span className="font-bold text-indigo-700 text-sm">
+                    {getProjectDisplay(selectedOrder)}
+                  </span>
+                </div>
+              )}
               <div>
                 <span className="text-slate-400 block mb-0.5">التاريخ</span>
                 <span className="font-mono font-semibold text-slate-800">
@@ -954,6 +1029,9 @@ export const PurchaseOrdersPage: React.FC = () => {
             total: Number(it.line_total),
           }))}
           summary={[
+            ...(getProjectDisplay(selectedOrder)
+              ? [{ label: 'المشروع', value: getProjectDisplay(selectedOrder)! }]
+              : []),
             { label: 'المجموع الصافي', value: Number(selectedOrder.subtotal || 0) },
             { label: 'ضريبة المدخلات', value: Number(selectedOrder.tax_total || 0) },
             { label: 'الإجمالي النهائي', value: Number(selectedOrder.total || 0), isTotal: true },
