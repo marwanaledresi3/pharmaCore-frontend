@@ -1,7 +1,11 @@
 // api/productsApi.ts
 import { request, normalizeList } from './client';
-import { Product, PaginatedResult } from '../types';
+import { Product } from '../types/product';
+import {
 
+  TaxRate, PaginatedResult,
+  Account,
+} from '../types';
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
 // ═══════════════════════════════════════════════════════════════════════════
@@ -73,6 +77,71 @@ export interface CreateProductWithUnitsPayload extends CreateProductPayload {
   units?: ProductUnitInput[];
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Global Catalog Search
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Global Catalog
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface GlobalProductSearchResult {
+  id: string;
+  barcode?: string | null;
+  sku?: string | null;
+  name: string;
+  name_en?: string | null;
+  name_ar?: string | null;
+  scientific_name?: string | null;
+  active_ingredient?: string | null;
+  dosage_form?: string | null;
+  strength?: string | null;
+  package_size?: string | null;
+  manufacturer?: string | null;
+  manufacturer_country?: string | null;
+  marketing_company?: string | null;
+  product_type?: string | null;
+  therapeutic_class?: string | null;
+  atc_code?: string | null;
+  unit?: string | null;
+  category?: string | null;
+  requires_prescription?: boolean;
+  is_controlled?: boolean;
+  is_otc?: boolean;
+  image_url?: string | null;
+  status?: string;
+  is_verified?: boolean;
+  created_by_company_id?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface GlobalProductSearchParams {
+  search?: string;
+  product_type?: string;
+  status?: string;
+  is_verified?: boolean;
+  is_otc?: boolean;
+  requires_prescription?: boolean;
+  atc_code?: string;
+  manufacturer?: string;
+  category?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface GlobalProductSearchResponse {
+  items: GlobalProductSearchResult[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
+
+// }
 // ═══════════════════════════════════════════════════════════════════════════
 // Helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -230,6 +299,7 @@ function buildUnitsPayload(units: ProductUnitInput[]): ProductUnitInput[] {
     }));
 }
 
+
 // ═══════════════════════════════════════════════════════════════════════════
 // productsApi
 // ═══════════════════════════════════════════════════════════════════════════
@@ -335,6 +405,363 @@ export const productsApi = {
     });
   },
 
+
+  // ══════════════════════════════════════════════════════════════
+  // Global Catalog (الكتالوج العالمي)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * 🔍 البحث في الكتالوج العالمي
+   * GET /global-products/search?search=...&product_type=...&limit=20
+   *
+   * ⚠️ الـ query parameter هو `search` وليس `q`!
+   * ⚠️ يعيد { success, items, pagination }
+   */
+  searchGlobalProducts: async (
+    query: string,
+    options: Partial<GlobalProductSearchParams> = {}
+  ): Promise<GlobalProductSearchResponse> => {
+    const res = await request<{
+      success: boolean;
+      items: GlobalProductSearchResult[];
+      pagination: GlobalProductSearchResponse['pagination'];
+    }>('/global-products/search', {
+      params: {
+        search: query.trim() || undefined,
+        status: options.status ?? 'active',
+        product_type: options.product_type,
+        is_verified: options.is_verified,
+        is_otc: options.is_otc,
+        requires_prescription: options.requires_prescription,
+        atc_code: options.atc_code,
+        manufacturer: options.manufacturer,
+        category: options.category,
+        page: options.page ?? 1,
+        limit: Math.min(options.limit ?? 20, 100),
+      },
+    });
+
+    return {
+      items: Array.isArray(res?.items) ? res.items : [],
+      pagination: res?.pagination ?? { page: 1, limit: 20, total: 0, pages: 0 },
+    };
+  },
+
+  /**
+   * جلب منتج عالمي واحد بالمعرف.
+   * GET /global-products/:id
+   */
+  getGlobalProduct: async (id: string): Promise<GlobalProductSearchResult> => {
+    const res = await request<{ success: boolean; data: GlobalProductSearchResult }>(
+      `/global-products/${id}`
+    );
+    if (!res?.data) throw new Error('Global product not found');
+    return res.data;
+  },
+
+  /**
+   * بحث بالباركود (للماسح الضوئي).
+   * GET /global-products/by-barcode/:barcode
+   */
+  getGlobalProductByBarcode: async (barcode: string): Promise<GlobalProductSearchResult | null> => {
+    try {
+      const res = await request<{ success: boolean; data: GlobalProductSearchResult }>(
+        `/global-products/by-barcode/${encodeURIComponent(barcode)}`
+      );
+      return res?.data ?? null;
+    } catch {
+      return null;
+    }
+  },
+  
+
+  // ══════════════════════════════════════════════════════════════
+  // Lookups (المستدعاة في ProductsPage.tsx)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * جلب معدلات الضرائب النشطة.
+   * GET /tax-rates
+   */
+  getTaxRates: async (includeInactive = false): Promise<TaxRate[]> => {
+    const res = await request<unknown>('/tax-rates', {
+      params: includeInactive ? { include_inactive: 'true' } : undefined,
+    });
+    if (Array.isArray(res)) return res as TaxRate[];
+    if (res && typeof res === 'object' && 'data' in res && Array.isArray((res as any).data)) {
+      return (res as any).data;
+    }
+    return [];
+  },
+
+  /**
+   * جلب الحسابات حسب النوع (revenue | asset | expense).
+   * GET /accounts
+   */
+  getAccounts: async (type?: string): Promise<Account[]> => {
+    const res = await request<unknown>('/accounts', {
+      params: type ? { type, is_active: 'true' } : { is_active: 'true' },
+    });
+    if (Array.isArray(res)) return res as Account[];
+    if (res && typeof res === 'object' && 'data' in res) {
+      const data = (res as any).data;
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.items)) return data.items;
+    }
+    return [];
+  },
+
+  // ══════════════════════════════════════════════════════════════
+  // Batches (الدفعات)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * جلب دفعات منتج واحد.
+   * GET /products/:id/batches
+   */
+  getBatches: async (productId: string): Promise<ProductStockBatch[]> => {
+    const res = await request<{ success: boolean; data: ProductStockBatch[] }>(
+      `/products/${productId}/batches`
+    );
+    return Array.isArray(res?.data) ? res.data : [];
+  },
+
+  // ══════════════════════════════════════════════════════════════
+  // Product Units CRUD (إدارة وحدات المنتج)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * إضافة وحدة فرعية لمنتج.
+   * POST /products/:id/units
+   */
+  createUnit: async (
+    productId: string,
+    data: ProductUnitInput
+  ): Promise<any> => {
+    return request(`/products/${productId}/units`, {
+      method: 'POST',
+      body: JSON.stringify({
+        unit_id: data.unit_id,
+        conversion_factor: Number(data.conversion_factor),
+        is_base_unit: data.is_base_unit ?? false,
+        sale_price: data.sale_price != null ? Number(data.sale_price) : null,
+        purchase_price: data.purchase_price != null ? Number(data.purchase_price) : null,
+        barcode: data.barcode?.trim() || null,
+      }),
+    });
+  },
+
+  /**
+   * تعديل وحدة فرعية لمنتج.
+   * PUT /products/:id/units/:unitId
+   */
+  updateUnit: async (
+    productId: string,
+    unitId: string,
+    data: Partial<Omit<ProductUnitInput, 'unit_id' | 'is_base_unit'>>
+  ): Promise<any> => {
+    const payload: Record<string, any> = {};
+    if (data.conversion_factor !== undefined) {
+      payload.conversion_factor = Number(data.conversion_factor);
+    }
+    if (data.sale_price !== undefined) {
+      payload.sale_price = data.sale_price != null ? Number(data.sale_price) : null;
+    }
+    if (data.purchase_price !== undefined) {
+      payload.purchase_price = data.purchase_price != null ? Number(data.purchase_price) : null;
+    }
+    if (data.barcode !== undefined) {
+      payload.barcode = data.barcode?.trim() || null;
+    }
+
+    return request(`/products/${productId}/units/${unitId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * حذف وحدة فرعية من منتج.
+   * DELETE /products/:id/units/:unitId
+   */
+  deleteUnit: async (
+    productId: string,
+    unitId: string
+  ): Promise<{ success: boolean; message: string }> => {
+    return request(`/products/${productId}/units/${unitId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // ══════════════════════════════════════════════════════════════
+  // Pricing (التسعير)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * تعديل سعر البيع يدوياً.
+   * PUT /products/:id/selling-price
+   */
+  updateSellingPrice: async (
+    productId: string,
+    sellingPrice: number
+  ): Promise<any> => {
+    return request(`/products/${productId}/selling-price`, {
+      method: 'PUT',
+      body: JSON.stringify({ selling_price: Number(sellingPrice) }),
+    });
+  },
+
+  /**
+   * إعادة حساب سعر البيع لمنتج واحد تلقائياً.
+   * POST /products/:id/recalculate-price
+   */
+  recalculateSellingPrice: async (productId: string): Promise<any> => {
+    return request(`/products/${productId}/recalculate-price`, {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * إعادة حساب أسعار البيع لكل منتجات الشركة (auto_markup).
+   * POST /products/recalculate-all-prices
+   */
+  recalculateAllSellingPrices: async (): Promise<{ updated: number; results: any[] }> => {
+    const res = await request<{
+      success: boolean;
+      data: { updated: number; results: any[] };
+    }>('/products/recalculate-all-prices', {
+      method: 'POST',
+    });
+    return res.data;
+  },
+
+  // ══════════════════════════════════════════════════════════════
+  // Global Catalog Management (إدارة ومساهمات الكتالوج العالمي)
+  // ══════════════════════════════════════════════════════════════
+
+  /**
+   * إنشاء منتج جديد في الكتالوج العالمي مباشرة.
+   * POST /global-products
+   */
+  createGlobalProduct: async (
+    data: Partial<GlobalProductSearchResult> & Record<string, any>
+  ): Promise<GlobalProductSearchResult> => {
+    const res = await request<{ success: boolean; data: GlobalProductSearchResult }>(
+      '/global-products',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }
+    );
+    return res.data;
+  },
+
+  /**
+   * تعديل منتج في الكتالوج العالمي.
+   * PATCH /global-products/:id
+   */
+  updateGlobalProduct: async (
+    id: string,
+    data: Partial<GlobalProductSearchResult> & Record<string, any>
+  ): Promise<GlobalProductSearchResult> => {
+    const res = await request<{ success: boolean; data: GlobalProductSearchResult }>(
+      `/global-products/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }
+    );
+    return res.data;
+  },
+
+  /**
+   * توثيق واعتماد منتج قيد المراجعة في الكتالوج العالمي (Admin).
+   * POST /global-products/:id/verify
+   */
+  verifyGlobalProduct: async (id: string): Promise<GlobalProductSearchResult> => {
+    const res = await request<{ success: boolean; data: GlobalProductSearchResult }>(
+      `/global-products/${id}/verify`,
+      {
+        method: 'POST',
+      }
+    );
+    return res.data;
+  },
+
+  /**
+   * أرشفة / رفض منتج في الكتالوج العالمي (Admin).
+   * POST /global-products/:id/archive
+   */
+  archiveGlobalProduct: async (
+    id: string,
+    reason?: string
+  ): Promise<GlobalProductSearchResult> => {
+    const res = await request<{ success: boolean; data: GlobalProductSearchResult }>(
+      `/global-products/${id}/archive`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || null }),
+      }
+    );
+    return res.data;
+  },
+
+  /**
+   * دمج منتج مكرر في منتج آخر معتمد في الكتالوج العالمي (Admin).
+   * POST /global-products/:id/merge
+   */
+  mergeGlobalProducts: async (
+    duplicateId: string,
+    targetId: string
+  ): Promise<{ merged: string; into: string; merged_by: string }> => {
+    const res = await request<{
+      success: boolean;
+      data: { merged: string; into: string; merged_by: string };
+    }>(`/global-products/${duplicateId}/merge`, {
+      method: 'POST',
+      body: JSON.stringify({ target_id: targetId }),
+    });
+    return res.data;
+  },
+
+  /**
+   * جلب مساهمات الشركة الحالية في الكتالوج العالمي.
+   * GET /global-products/my-contributions
+   */
+  getMyCatalogContributions: async (params?: {
+    page?: number;
+    limit?: number;
+  }): Promise<GlobalProductSearchResponse> => {
+    const res = await request<{
+      success: boolean;
+      items: GlobalProductSearchResult[];
+      pagination: GlobalProductSearchResponse['pagination'];
+    }>('/global-products/my-contributions', {
+      params: {
+        page: params?.page ?? 1,
+        limit: params?.limit ?? 20,
+      },
+    });
+    return {
+      items: Array.isArray(res?.items) ? res.items : [],
+      pagination: res?.pagination ?? { page: 1, limit: 20, total: 0, pages: 0 },
+    };
+  },
+
+  /**
+   * إحصائيات الكتالوج العالمي حسب الحالة.
+   * GET /global-products/stats
+   */
+  getGlobalCatalogStats: async (): Promise<{
+    total: number;
+    by_status: Array<{ status: string; count: number }>;
+  }> => {
+    const res = await request<{
+      success: boolean;
+      data: { total: number; by_status: Array<{ status: string; count: number }> };
+    }>('/global-products/stats');
+    return res.data;
+  },
   // ══════════════════════════════════════════════════════════════
   // Create / Update / Delete
   // ══════════════════════════════════════════════════════════════
@@ -356,35 +783,39 @@ export const productsApi = {
    *
    * ✅ هذا هو المُفضّل: يُنشئ المنتج والوحدات في معاملة واحدة.
    */
-  createWithUnits: async (
-    data: CreateProductWithUnitsPayload
-  ): Promise<Product> => {
-    const payload = buildCreatePayload(data);
+ createWithUnits: async (
+  data: CreateProductWithUnitsPayload
+): Promise<Product> => {
+  const payload = buildCreatePayload(data);
 
-    if (data.base_unit_id) {
-      payload.base_unit_id = data.base_unit_id;
-    }
+  if (data.base_unit_id) {
+    payload.base_unit_id = data.base_unit_id;
+  }
 
-    if (Array.isArray(data.units) && data.units.length > 0) {
-      payload.units = buildUnitsPayload(data.units);
-    }
+  if (data.global_product_id) {
+    payload.global_product_id = data.global_product_id;
+  }
 
-    return request<Product>('/products', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
+  if (Array.isArray(data.units) && data.units.length > 0) {
+    payload.units = buildUnitsPayload(data.units);
+  }
+
+  return request<Product>('/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+},
 
   /**
    * تعديل منتج.
-   * PATCH /products/:id
+   * PUT /products/:id
    */
   update: async (
     id: string,
     data: Partial<Product> & Partial<CreateProductPayload> & Record<string, any>
   ): Promise<Product> => {
     return request<Product>(`/products/${id}`, {
-      method: 'PATCH',
+      method: 'PUT',
       body: JSON.stringify(buildUpdatePayload(data)),
     });
   },

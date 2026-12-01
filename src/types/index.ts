@@ -169,7 +169,7 @@ export interface ProductUnit {
 }
 
 export type ProductItemType =
-  | 'stock_item'
+  | 'stockable'
   | 'raw_material'
   | 'semi_finished'
   | 'finished_good'
@@ -661,6 +661,20 @@ export interface Account {
   is_postable?: boolean;
   has_children?: boolean;
   has_journal_lines?: boolean;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Tax Rates
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface TaxRate {
+  id: string;
+  company_id: string;
+  name: string;
+  rate: number;
+  is_default: boolean;
+  is_active: boolean;
+  created_at?: string;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1304,3 +1318,4 @@ export interface ProvisioningSummary {
   status: ProvisioningJobStatus;
   job_id?: string;
 }
+
