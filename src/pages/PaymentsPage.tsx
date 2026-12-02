@@ -33,6 +33,8 @@ import { useAuth } from '../context/AuthContext';
 import { pdfApi } from '../api/pdfApi1';
 import { CashRegisterSelect } from '../components/common/CashRegisterSelect';
 import { BankAccountSelect } from '../components/common/BankAccountSelect';
+import { ArrowRightLeft } from 'lucide-react';
+import { AllocatePaymentModal } from './paymentGroups/AllocatePaymentModal';
 
 type TargetMode = 'invoice' | 'party' | 'other';
 const MAX_LIST_LIMIT = 100;
@@ -40,7 +42,7 @@ const MAX_LIST_LIMIT = 100;
 export const PaymentsPage: React.FC = () => {
   const { company, user } = useAuth();
   const baseCurrency = company?.currency_code || 'YER';
-
+ const [allocatePayment, setAllocatePayment] = useState<any>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -66,7 +68,7 @@ export const PaymentsPage: React.FC = () => {
   const [externalReference, setExternalReference] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState<number | string>('');
-  const [method, setMethod] = useState<'cash' | 'bank' | 'cheque'>('cash');
+  const [method, setMethod] = useState<'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'credit_balance'>('cash');
   const [cashRegisterId, setCashRegisterId] = useState<string | null>(null);
   const [bankAccountId, setBankAccountId] = useState<string | null>(null);
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -387,6 +389,7 @@ export const PaymentsPage: React.FC = () => {
                   <th className="py-3 px-3">الطرف / البيان</th>
                   <th className="py-3 px-3">التاريخ</th>
                   <th className="py-3 px-3 text-center">المبلغ</th>
+                  <th className="py-3 px-3 text-center">الموزع / المتبقي</th>
                   <th className="py-3 px-3 text-center">الحالة</th>
                   <th className="py-3 px-3 text-left">إجراءات</th>
                 </tr>
@@ -394,6 +397,8 @@ export const PaymentsPage: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {payments.map((p: any) => {
                   const status = (p.status || 'confirmed') as PaymentVoucherStatus;
+                  const allocatedAmount = Number(p.allocated_amount || 0);
+                  const unallocatedAmount = Number(p.amount) - allocatedAmount;
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/50 transition">
                       <td className="py-3.5 px-3">
@@ -433,6 +438,14 @@ export const PaymentsPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-3 text-center font-bold text-slate-900 font-mono">
                         {Number(p.amount).toLocaleString()} {p.currency_code || baseCurrency}
+                      </td>
+                      <td className="py-3.5 px-3 text-center text-[10px] font-mono">
+                        <div className="text-slate-600">
+                          الموزع: {allocatedAmount.toLocaleString()}
+                        </div>
+                        <div className="text-rose-600">
+                          المتبقي: {unallocatedAmount.toLocaleString()}
+                        </div>
                       </td>
                       <td className="py-3.5 px-3 text-center">
                         <StatusBadge status={status} />
@@ -480,6 +493,18 @@ export const PaymentsPage: React.FC = () => {
                               ترحيل
                             </button>
                           )}
+                          {status === 'confirmed' && unallocatedAmount > 0.005 && (
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => setAllocatePayment(p)}
+                                title="توزيع"
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-blue-600 hover:bg-blue-50"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                                <span>توزيع</span>
+                              </button>
+                            )}
                         </div>
                       </td>
                     </tr>
@@ -668,7 +693,7 @@ export const PaymentsPage: React.FC = () => {
               <select
                 value={method}
                 onChange={(e) => {
-                  const m = e.target.value as 'cash' | 'bank' | 'cheque';
+                  const m = e.target.value as 'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'credit_balance';
                   setMethod(m);
                   if (m === 'cash') setBankAccountId(null);
                   else setCashRegisterId(null);
@@ -678,6 +703,9 @@ export const PaymentsPage: React.FC = () => {
                 <option value="cash">نقداً (صندوق)</option>
                 <option value="bank">إيداع / حوالة بنكية</option>
                 <option value="cheque">شيك مصرفي</option>
+                <option value="card">بطاقة ائتمان / خصم</option>
+                <option value="wallet">محفظة إلكترونية</option>
+                <option value="credit_balance">رصيد مدين / مستحق</option>
               </select>
             </div>
             <div>
@@ -743,11 +771,37 @@ export const PaymentsPage: React.FC = () => {
           ]}
           notes={[
             (selectedPayment as any).description ? `البيان: ${(selectedPayment as any).description}` : null,
-            `طريقة الدفع: ${selectedPayment.method === 'cash' ? 'نقداً' : selectedPayment.method === 'bank' ? 'حوالة بنكية' : 'شيك'}`,
+            `طريقة الدفع: ${selectedPayment.method === 'cash' ? 'نقداً' : selectedPayment.method === 'bank' ? 'حوالة بنكية' : 'شيك'}` +
+              ((selectedPayment as any).cash_register_name ? ` — صندوق: ${(selectedPayment as any).cash_register_name}` : '') +
+              ((selectedPayment as any).bank_account_name ? ` — بنك: ${(selectedPayment as any).bank_name || ''} - ${(selectedPayment as any).bank_account_name}` : '') +
+              ((selectedPayment as any).card_number ? ` — بطاقة: ${(selectedPayment as any).card_number}` : '') +
+              ((selectedPayment as any).wallet_name ? ` — محفظة: ${(selectedPayment as any).wallet_name}` : '') +
+              ((selectedPayment as any).credit_balance ? ` — رصيد مدين: ${(selectedPayment as any).credit_balance}` : ''),
             (selectedPayment as any).external_reference ? `رقم السند الورقي: ${(selectedPayment as any).external_reference}` : null,
           ].filter(Boolean).join(' | ')}
         />
       )}
+
+      <AllocatePaymentModal
+        isOpen={!!allocatePayment}
+        onClose={() => setAllocatePayment(null)}
+        payment={allocatePayment ? {
+          id: allocatePayment.id,
+          voucher_number: allocatePayment.voucher_number || '',
+          amount: Number(allocatePayment.amount),
+          allocated_amount: Number(allocatePayment.allocated_amount || 0),
+          payment_type: allocatePayment.payment_type,
+          customer_id: allocatePayment.customer_id,
+          supplier_id: allocatePayment.supplier_id,
+          currency_code: allocatePayment.currency_code,
+        } : {
+          id: '', voucher_number: '', amount: 0, allocated_amount: 0, payment_type: ''
+        }}
+        onAllocated={() => {
+          loadData();
+          setAllocatePayment(null);
+        }}
+      />
     </div>
   );
 };

@@ -20,7 +20,7 @@ export interface CreatePaymentPayload {
   amount: number;
   payment_type?: 'receive' | 'pay';
   payment_date?: string;
-  method?: 'cash' | 'bank' | 'cheque';
+  method?: 'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'credit_balance';
   reference?: string;
   external_reference?: string;
   description?: string;
@@ -42,7 +42,7 @@ export const paymentsApi = {
     cash_register_id?: string;
     bank_account_id?: string;
     payment_type?: 'receive' | 'pay' | 'refund' | 'credit_apply';
-    method?: 'cash' | 'bank' | 'cheque';
+    method?: 'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'credit_balance';
     status?: PaymentVoucherStatus;
     date_from?: string;
     date_to?: string;
@@ -126,7 +126,7 @@ export const paymentsApi = {
     amount: number;
     return_id?: string;
     payment_date?: string;
-    method?: 'cash' | 'bank' | 'cheque';
+    method?: 'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'credit_balance';
     cash_register_id?: string | null;
     bank_account_id?: string | null;
     cash_account_id?: string;

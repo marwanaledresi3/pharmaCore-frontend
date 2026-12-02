@@ -28,7 +28,7 @@ export type ApprovalDocumentType =
   | 'project_budget'
   | 'progress_claim'
   | 'subcontractor_contract'
-  | 'subcontractor_bill'
+  | 'subcontractor_bill' 
   | 'custom';
 
 export const APPROVAL_DOCUMENT_TYPE_LABELS: Record<ApprovalDocumentType, string> = {

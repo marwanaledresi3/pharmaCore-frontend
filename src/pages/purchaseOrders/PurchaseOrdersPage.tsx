@@ -10,6 +10,9 @@ import {
   XCircle,
   Printer,
   FolderKanban,
+  ClipboardList,
+  FileSpreadsheet,
+  ExternalLink,
 } from 'lucide-react';
 import { ordersApi, PaymentMethod, PaymentType } from '../../api/ordersApi';
 import { suppliersApi } from '../../api/suppliersApi';
@@ -76,9 +79,11 @@ export const PurchaseOrdersPage: React.FC = () => {
     limit: 15,
     total: 0,
   });
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [projectFilter, setProjectFilter] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
+ const [statusFilter, setStatusFilter] = useState<string>('all');
+const [projectFilter, setProjectFilter] = useState<string>('');
+const [purchaseRequestFilter, setPurchaseRequestFilter] = useState<string>('');   // ← جديد
+const [rfqFilter, setRfqFilter] = useState<string>('');                            // ← جديد
+const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // ─── References ───
@@ -128,6 +133,7 @@ export const PurchaseOrdersPage: React.FC = () => {
 
   const [cashRegisterId, setCashRegisterId] = useState<string | null>(null);
 
+  
   const currentSupplier = useMemo(
     () => suppliers.find((s) => s.id === selectedSupplierId),
     [suppliers, selectedSupplierId]
@@ -156,6 +162,8 @@ export const PurchaseOrdersPage: React.FC = () => {
           ordersApi.listPurchaseOrders({
             status: statusParam,
             project_id: projectFilter || undefined,
+             purchase_request_id: purchaseRequestFilter || undefined,   
+    rfq_id: rfqFilter || undefined,
             page,
             limit: 15,
           } as any),
@@ -189,7 +197,7 @@ export const PurchaseOrdersPage: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [statusFilter, projectFilter]
+    [statusFilter, projectFilter, purchaseRequestFilter, rfqFilter]
   );
 
   useEffect(() => {
@@ -550,6 +558,8 @@ export const PurchaseOrdersPage: React.FC = () => {
     const exportData = orders.map((o: any) => ({
       'رقم الأمر': o.order_number,
       المورد: o.supplier_name || '',
+       'طلب الشراء المصدر': o.purchase_request_number || '',   // ← جديد
+  'RFQ المصدر': o.rfq_number || '',  
       المشروع: getProjectDisplay(o) || '',
       التاريخ: o.order_date ? String(o.order_date).slice(0, 10) : '',
       'المبلغ الصافي': o.subtotal,
@@ -636,6 +646,30 @@ export const PurchaseOrdersPage: React.FC = () => {
               </select>
             </div>
           )}
+
+
+          {/* ↓↓↓ جديد: فلاتر دورة المستندات ↓↓↓ */}
+          <div className="flex items-center gap-1.5">
+            <ClipboardList className="w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={purchaseRequestFilter}
+              onChange={(e) => setPurchaseRequestFilter(e.target.value)}
+              placeholder="UUID طلب الشراء (اختياري)"
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none w-44"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <FileSpreadsheet className="w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={rfqFilter}
+              onChange={(e) => setRfqFilter(e.target.value)}
+              placeholder="UUID RFQ (اختياري)"
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none w-40"
+            />
+          </div>
         </div>
 
         <button
@@ -671,6 +705,7 @@ export const PurchaseOrdersPage: React.FC = () => {
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
                     <th className="py-3 px-4">رقم الأمر</th>
                     <th className="py-3 px-4">المورد</th>
+                     <th className="py-3 px-4">طلب الشراء / RFQ</th>
                     <th className="py-3 px-4">المشروع</th>
                     <th className="py-3 px-4">تاريخ الطلب</th>
                     <th className="py-3 px-4 text-center">الإجمالي</th>
@@ -688,6 +723,32 @@ export const PurchaseOrdersPage: React.FC = () => {
                         </td>
                         <td className="py-3.5 px-4 font-bold text-slate-800">
                           {o.supplier_name || 'مورد'}
+                        </td>
+                        {/* ↓↓↓ جديد: خلية دورة المستندات ↓↓↓ */}
+                        <td className="py-3.5 px-4">
+                          <div className="flex flex-col gap-1">
+                            {o.purchase_request_number ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                title="طلب الشراء المصدر"
+                              >
+                                <ClipboardList className="w-3 h-3" />
+                                {o.purchase_request_number}
+                              </span>
+                            ) : null}
+                            {o.rfq_number ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200"
+                                title="RFQ المصدر"
+                              >
+                                <FileSpreadsheet className="w-3 h-3" />
+                                {o.rfq_number}
+                              </span>
+                            ) : null}
+                            {!o.purchase_request_number && !o.rfq_number && (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3.5 px-4 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
                           {projLabel ? (
@@ -814,6 +875,26 @@ export const PurchaseOrdersPage: React.FC = () => {
                   {selectedOrder.supplier_name || 'مورد'}
                 </span>
               </div>
+                              {/* ↓↓↓ جديد ↓↓↓ */}
+                {(selectedOrder as any).purchase_request_number && (
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">طلب الشراء المصدر</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      <ClipboardList className="w-3 h-3" />
+                      {(selectedOrder as any).purchase_request_number}
+                    </span>
+                  </div>
+                )}
+
+                {(selectedOrder as any).rfq_number && (
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">RFQ المصدر</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                      <FileSpreadsheet className="w-3 h-3" />
+                      {(selectedOrder as any).rfq_number}
+                    </span>
+                  </div>
+                )}
               {getProjectDisplay(selectedOrder) && (
                 <div>
                   <span className="text-slate-400 block mb-0.5">المشروع</span>
@@ -900,16 +981,55 @@ export const PurchaseOrdersPage: React.FC = () => {
 
             {/* Actions */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPrintOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
-                >
-                  <Printer className="w-4 h-4" />
-                  طباعة أمر الشراء
-                </button>
-              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+  <button
+    type="button"
+    onClick={() => setIsPrintOpen(true)}
+    className="..."
+  >
+    <Printer className="w-4 h-4" />
+    طباعة أمر الشراء
+  </button>
+
+  {/* ↓↓↓ جديد: زرّا التنقّل ↓↓↓ */}
+  {(selectedOrder as any).purchase_request_id && (
+    <button
+      type="button"
+      onClick={() => {
+        window.dispatchEvent(new CustomEvent('onix:navigate-tab', {
+          detail: {
+            tab: 'purchase-requests',
+            purchaseRequestId: (selectedOrder as any).purchase_request_id,
+          },
+        }));
+        setIsDetailsOpen(false);
+      }}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition"
+    >
+      <ExternalLink className="w-4 h-4" />
+      عرض طلب الشراء
+    </button>
+  )}
+
+  {(selectedOrder as any).rfq_id && (
+    <button
+      type="button"
+      onClick={() => {
+        window.dispatchEvent(new CustomEvent('onix:navigate-tab', {
+          detail: {
+            tab: 'rfqs',
+            rfqId: (selectedOrder as any).rfq_id,
+          },
+        }));
+        setIsDetailsOpen(false);
+      }}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition"
+    >
+      <ExternalLink className="w-4 h-4" />
+      عرض RFQ
+    </button>
+  )}
+</div>
 
               <div className="flex items-center gap-2">
                 {selectedOrder.status === 'draft' && (
@@ -1029,6 +1149,12 @@ export const PurchaseOrdersPage: React.FC = () => {
             total: Number(it.line_total),
           }))}
           summary={[
+            ...((selectedOrder as any).purchase_request_number
+            ? [{ label: 'طلب الشراء المصدر', value: (selectedOrder as any).purchase_request_number }]
+            : []),
+          ...((selectedOrder as any).rfq_number
+            ? [{ label: 'RFQ المصدر', value: (selectedOrder as any).rfq_number }]
+            : []),
             ...(getProjectDisplay(selectedOrder)
               ? [{ label: 'المشروع', value: getProjectDisplay(selectedOrder)! }]
               : []),

@@ -11,7 +11,7 @@ import {
   Wallet,
   Landmark, UserCog, Clock, FileSpreadsheet, ReceiptText, GitBranch, CheckSquare,
   FolderTree, CalendarRange, Factory, ClipboardList, Wrench, HardHat, PackageMinus,
-  Briefcase, TrendingUp
+  Briefcase, TrendingUp, FileSearch, FileCheck2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersApi } from '../../api/ordersApi';
@@ -115,8 +115,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'goods-receipts', label: 'أذون الاستلام', icon: <PackageCheck className="w-5 h-5" />, permission: 'goods_receipts.view', group: 'operations' },
     { id: 'hr', label: 'الموارد البشرية', icon: <UserCog className="w-5 h-5" />, permission: 'employees.view', group: 'operations' },
 
+    // ── دورة مستندات المبيعات والمشتريات (2026-12-02) ──
+    { id: 'purchase-requests', label: 'طلبات الشراء', icon: <ClipboardList className="w-5 h-5" />, permission: 'purchase_requests.view', module: 'purchasing', group: 'operations' },
+    { id: 'rfqs', label: 'طلبات عروض الأسعار', icon: <FileSearch className="w-5 h-5" />, permission: 'rfqs.view', module: 'purchasing', group: 'operations' },
+    { id: 'sales-quotations', label: 'عروض أسعار العملاء', icon: <FileCheck2 className="w-5 h-5" />, permission: 'sales_quotations.view', group: 'operations' },
+
     // Finance
     { id: 'payments', label: 'سندات القبض والصرف', icon: <CreditCard className="w-5 h-5" />, permission: 'payments.view', group: 'finance' },
+    { id: 'payment-groups', label: 'مجموعات الدفع المختلط', icon: <Wallet className="w-5 h-5" />, permission: 'payments.view', group: 'finance' },
     { id: 'cash-registers', label: 'الصناديق والتحويلات', icon: <Wallet className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
     { id: 'cash-statement', label: 'كشف حساب الصندوق', icon: <Landmark className="w-5 h-5" />, permission: 'cash_registers.view', group: 'finance' },
     { id: 'expenses', label: 'المصروفات التشغيلية', icon: <Receipt className="w-5 h-5" />, permission: 'expenses.view', group: 'finance' },

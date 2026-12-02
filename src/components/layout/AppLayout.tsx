@@ -13,6 +13,7 @@ import { SuppliersPage } from '../../pages/SuppliersPage';
 import { ProductsPage } from '../../pages/ProductsPage';
 import { WarehousesPage } from '../../pages/WarehousesPage';
 import { PaymentsPage } from '../../pages/PaymentsPage';
+import { PaymentGroupsPage } from '../../pages/paymentGroups/PaymentGroupsPage';
 import { ExpensesPage } from '../../pages/ExpensesPage1';
 import { ReturnsPage } from '../../pages/ReturnsPage';
 import { AccountsPage } from '../../pages/AccountsPage';
@@ -62,6 +63,10 @@ import { ServiceContractsPage } from '../../pages/services/ServiceContractsPage'
 import { WorkOrdersPage } from '../../pages/services/WorkOrdersPage';
 import ExecutiveAnalyticsPage from '@/src/pages/ExecutiveAnalyticsPage';
 
+import { PurchaseRequestsPage } from '../../pages/purchaseRequests/PurchaseRequestsPage';
+import { RfqsPage } from '../../pages/rfqs/RfqsPage';
+import { SalesQuotationsPage } from '../../pages/salesQuotations/SalesQuotationsPage';
+
 export const AppLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -69,12 +74,29 @@ export const AppLayout: React.FC = () => {
 
   useEffect(() => {
     const handleNavigateTab = (event: Event) => {
-      const customEvent = event as CustomEvent<{ tab?: string; projectId?: string }>;
+      const customEvent = event as CustomEvent<{
+        tab?: string;
+        projectId?: string;
+        purchaseRequestId?: string;   // ← جديد
+        rfqId?: string;               // ← جديد
+        quotationId?: string;         // ← جديد
+      }>;
       const detail = customEvent.detail;
       if (!detail?.tab) return;
 
       if (detail.projectId) {
         setSelectedProjectId(detail.projectId);
+      }
+
+      // ↓↓↓ جديد: تخزين IDs للتنقّل العميق ↓↓↓
+      if (detail.purchaseRequestId) {
+        sessionStorage.setItem('pending_purchase_request_id', detail.purchaseRequestId);
+      }
+      if (detail.rfqId) {
+        sessionStorage.setItem('pending_rfq_id', detail.rfqId);
+      }
+      if (detail.quotationId) {
+        sessionStorage.setItem('pending_quotation_id', detail.quotationId);
       }
 
       if (detail.tab === 'prj-projects') {
@@ -111,6 +133,8 @@ export const AppLayout: React.FC = () => {
         return <WarehousesPage />;
       case 'payments':
         return <PaymentsPage />;
+      case 'payment-groups':
+        return <PaymentGroupsPage />;
       case 'cash-registers':
         return <CashRegistersPage />;
       case 'cash-statement':
@@ -196,6 +220,15 @@ export const AppLayout: React.FC = () => {
         return <WorkOrdersPage />;
       case 'executive-analytics':
         return <ExecutiveAnalyticsPage />;
+
+      // ── دورة مستندات المبيعات والمشتريات (2026-12-02) ──
+      case 'purchase-requests':
+        return <PurchaseRequestsPage />;
+      case 'rfqs':
+        return <RfqsPage />;
+      case 'sales-quotations':
+        return <SalesQuotationsPage />;
+
       case 'branches':
         return <BranchesPage />;
       default:

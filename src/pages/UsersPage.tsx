@@ -22,6 +22,7 @@ import { Modal } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
 import { EmptyState } from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
+import type { Permission } from '../types';
 
 export const UsersPage: React.FC = () => {
   const { user: currentUser, isOwner } = useAuth();
@@ -38,7 +39,7 @@ export const UsersPage: React.FC = () => {
 
   // Available Roles & Permissions
   const [roles, setRoles] = useState<Role[]>([]);
-  const [permissions, setPermissions] = useState<any[]>([]);
+  const [permissions, setPermissions] = useState<Permission[]>([]);
 
   // Create User Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -63,6 +64,11 @@ export const UsersPage: React.FC = () => {
   const [roleName, setRoleName] = useState('');
   const [selectedPermissionIds, setSelectedPermissionIds] = useState<string[]>([]);
   const [savingRole, setSavingRole] = useState(false);
+  const [permissionRole, setPermissionRole] = useState<Role | null>(null);
+  const [editPermissionIds, setEditPermissionIds] = useState<string[]>([]);
+  const [loadingRolePermissions, setLoadingRolePermissions] = useState(false);
+  const [savingRolePermissions, setSavingRolePermissions] = useState(false);
+  const [rolePermissionError, setRolePermissionError] = useState<string | null>(null);
 
   // === Load Users ===
   const loadUsers = useCallback(async () => {
@@ -193,6 +199,37 @@ export const UsersPage: React.FC = () => {
       alert(err.message || 'تعذر إنشاء الدور الوظيفي');
     } finally {
       setSavingRole(false);
+    }
+  };
+
+  const openRolePermissions = async (role: Role) => {
+    setPermissionRole(role);
+    setEditPermissionIds([]);
+    setRolePermissionError(null);
+    setLoadingRolePermissions(true);
+    try {
+      const fullRole = await companyApi.getRole(role.id);
+      setEditPermissionIds(fullRole.permissions?.map((permission) => permission.id) || []);
+    } catch (err: any) {
+      setRolePermissionError(err.message || 'تعذر تحميل صلاحيات الدور');
+    } finally {
+      setLoadingRolePermissions(false);
+    }
+  };
+
+  const handleSaveRolePermissions = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!permissionRole || rolePermissionError) return;
+
+    setSavingRolePermissions(true);
+    try {
+      await companyApi.assignRolePermissions(permissionRole.id, editPermissionIds);
+      setPermissionRole(null);
+      await loadRolesAndPermissions();
+    } catch (err: any) {
+      setRolePermissionError(err.message || 'تعذر تحديث صلاحيات الدور');
+    } finally {
+      setSavingRolePermissions(false);
     }
   };
 
@@ -483,32 +520,54 @@ export const UsersPage: React.FC = () => {
                       <h4 className="text-xs font-black text-slate-900">{role.name}</h4>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRole(role.id, role.name)}
-                      className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                      title="حذف الدور"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {role.is_system ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[10px] text-slate-500"
+                        title="لا يمكن تعديل صلاحيات الدور النظامي"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        نظامي
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openRolePermissions(role)}
+                          className="p-1 text-slate-600 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                          title="تعديل صلاحيات الدور"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRole(role.id, role.name)}
+                          className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                          title="حذف الدور"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
                     <span className="text-[10px] font-bold text-slate-600 block mb-1">
-                      الصلاحيات الممنوحة ({role.permissions?.length || 0}):
+                      الصلاحيات الممنوحة ({role.permissions_count ?? role.permissions?.length ?? 0}):
                     </span>
                     <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto p-1 bg-slate-50 rounded-lg">
                       {role.permissions && role.permissions.length > 0 ? (
                         role.permissions.map((perm) => (
                           <span
-                            key={perm.id || perm.name}
+                            key={perm.id}
                             className="px-1.5 py-0.5 rounded-sm bg-white border border-slate-200 text-slate-700 text-[10px] font-mono"
                           >
-                            {perm.name || perm}
+                            {perm.name || perm.code}
                           </span>
                         ))
                       ) : (
-                        <span className="text-[10px] text-slate-600">لا توجد صلاحيات مخصصة</span>
+                        <span className="text-[10px] text-slate-600">
+                          اضغط تعديل الصلاحيات لإدارة أذونات هذا الدور
+                        </span>
                       )}
                     </div>
                   </div>
@@ -753,7 +812,7 @@ export const UsersPage: React.FC = () => {
               </label>
               <div className="space-y-1.5 max-h-56 overflow-y-auto border border-slate-200 rounded-xl p-3 bg-slate-50">
                 {permissions.map((perm) => {
-                  const permId = perm.id || perm.name;
+                  const permId = perm.id;
                   const isChecked = selectedPermissionIds.includes(permId);
                   return (
                     <label
@@ -772,7 +831,7 @@ export const UsersPage: React.FC = () => {
                         }}
                         className="rounded-md text-emerald-600"
                       />
-                      <span className="font-mono text-[11px] font-semibold">{perm.name || perm}</span>
+                      <span className="font-mono text-[11px] font-semibold">{perm.name || perm.code}</span>
                     </label>
                   );
                 })}
@@ -793,6 +852,79 @@ export const UsersPage: React.FC = () => {
                 className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-xs disabled:opacity-50"
               >
                 {savingRole ? 'جاري الحفظ...' : 'حفظ الدور'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {permissionRole && (
+        <Modal
+          isOpen={!!permissionRole}
+          onClose={() => setPermissionRole(null)}
+          title={`تعديل صلاحيات الدور: ${permissionRole.name}`}
+        >
+          <form onSubmit={handleSaveRolePermissions} className="space-y-4">
+            <p className="text-xs text-slate-600">
+              حدّد الصلاحيات التي تريد إضافتها إلى هذا الدور أو إلغاءها.
+            </p>
+
+            {rolePermissionError && <ErrorAlert message={rolePermissionError} />}
+            {loadingRolePermissions ? (
+              <LoadingSpinner message="جاري تحميل صلاحيات الدور..." />
+            ) : (
+              <div className="space-y-1.5 max-h-72 overflow-y-auto border border-slate-200 rounded-xl p-3 bg-slate-50">
+                {permissions.length === 0 ? (
+                  <p className="text-xs text-slate-600">لا توجد صلاحيات متاحة.</p>
+                ) : (
+                  permissions.map((permission) => (
+                    <label
+                      key={permission.id}
+                      className="flex items-center gap-2 text-xs text-slate-700 hover:bg-white p-1 rounded-md cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={editPermissionIds.includes(permission.id)}
+                        onChange={(e) => {
+                          setEditPermissionIds((current) =>
+                            e.target.checked
+                              ? [...current, permission.id]
+                              : current.filter((id) => id !== permission.id)
+                          );
+                        }}
+                        className="rounded-md text-emerald-600"
+                      />
+                      <span className="font-mono text-[11px] font-semibold">
+                        {permission.name || permission.code}
+                      </span>
+                      <span className="mr-auto text-[10px] text-slate-500">
+                        {permission.module}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPermissionRole(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  loadingRolePermissions ||
+                  savingRolePermissions ||
+                  !!rolePermissionError ||
+                  permissions.length === 0
+                }
+                className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-xs disabled:opacity-50"
+              >
+                {savingRolePermissions ? 'جاري الحفظ...' : 'حفظ الصلاحيات'}
               </button>
             </div>
           </form>

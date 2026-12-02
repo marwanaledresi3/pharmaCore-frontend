@@ -4,10 +4,19 @@
 // Core entities
 // ═══════════════════════════════════════════════════════════════════════════
 
+export interface Permission {
+  id: string;
+  code: string;
+  name: string;
+  module: string;
+}
+
 export interface Role {
   id: string;
   name: string;
-  permissions?: any[];
+  is_system?: boolean;
+  permissions_count?: number;
+  permissions?: Permission[];
   created_at?: string;
 }
 
@@ -360,6 +369,12 @@ export interface PurchaseOrder {
   created_by_name?: string;
   updated_at?: string | null;
   journal_entry_id?: string | null;
+   purchase_request_id?: string | null;
+  purchase_request_number?: string | null;
+  rfq_id?: string | null;
+  rfq_number?: string | null;
+  rfq_quote_id?: string | null;
+  rfq_quote_ref?: string | null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -423,6 +438,9 @@ export interface SalesOrder {
   updated_at?: string | null;
   journal_entry_id?: string | null;
   items_count?: number;
+   quotation_id?: string | null;
+  sales_quotation_number?: string | null;
+  sales_quotation_revision?: number | null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -515,7 +533,7 @@ export interface Payment {
   payment_type: 'receive' | 'pay' | 'refund' | 'credit_apply';
   amount: number | string;
   payment_date: string;
-  method: 'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'other';
+  method: 'cash' | 'bank' | 'cheque' | 'card' | 'wallet' | 'credit_balance';
   reference?: string | null;
   journal_entry_id?: string | null;
   currency_id?: string;
@@ -524,11 +542,13 @@ export interface Payment {
   refund_of_payment_id?: string | null;
   created_by?: string | null;
   created_at?: string;
+  allocated_amount?: number;
+  payment_group_id?: string | null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Expenses
-// ═══════════════════════════════════════════════════════════════════════════
+// ══════════════════════════════════
 
 export interface Expense {
   id: string;

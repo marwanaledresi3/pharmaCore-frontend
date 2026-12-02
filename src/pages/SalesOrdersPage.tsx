@@ -11,6 +11,7 @@ import {
   Eye,
   Send,
   FolderKanban,
+  ExternalLink,
 } from 'lucide-react';
 import { ordersApi } from '../api/ordersApi';
 import { salesOrdersApi } from '../api/salesOrdersApi';
@@ -90,6 +91,7 @@ export const SalesOrdersPage: React.FC = () => {
   });
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [projectFilter, setProjectFilter] = useState<string>('');
+  const [quotationFilter, setQuotationFilter] = useState<string>('');   // ← جديد
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -149,6 +151,7 @@ export const SalesOrdersPage: React.FC = () => {
           ordersApi.listSalesOrders({
             status: statusParam,
             project_id: projectFilter || undefined,
+            quotation_id: quotationFilter || undefined,   // ← جديد
             page,
             limit: 15,
           } as any),
@@ -178,7 +181,7 @@ export const SalesOrdersPage: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [statusFilter, projectFilter]
+    [statusFilter, projectFilter, quotationFilter]   // ← أضف الاعتماد
   );
 
   useEffect(() => {
@@ -492,6 +495,7 @@ export const SalesOrdersPage: React.FC = () => {
     const exportData = orders.map((o: any) => ({
       'رقم أمر البيع': o.order_number,
       العميل: o.customer_name || '',
+      'عرض السعر المصدر': o.sales_quotation_number || '',   // ← جديد
       المشروع: getProjectDisplay(o) || '',
       التاريخ: o.order_date ? String(o.order_date).slice(0, 10) : '',
       'المبلغ الصافي': o.subtotal,
@@ -578,6 +582,18 @@ export const SalesOrdersPage: React.FC = () => {
               </select>
             </div>
           )}
+
+          {/* ↓↓↓ جديد: فلتر عرض السعر المصدر ↓↓↓ */}
+          <div className="flex items-center gap-1.5">
+            <FileText className="w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={quotationFilter}
+              onChange={(e) => setQuotationFilter(e.target.value)}
+              placeholder="رقم عرض السعر (اختياري)"
+              className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none w-48"
+            />
+          </div>
         </div>
 
         <button
@@ -613,6 +629,7 @@ export const SalesOrdersPage: React.FC = () => {
                   <tr className="border-b border-slate-200 bg-slate-50/75 text-slate-600 font-bold">
                     <th className="py-3 px-4">رقم الأمر</th>
                     <th className="py-3 px-4">العميل</th>
+                    <th className="py-3 px-4">عرض السعر المصدر</th>   {/* ← جديد */}
                     <th className="py-3 px-4">المشروع</th>
                     <th className="py-3 px-4">تاريخ الطلب</th>
                     <th className="py-3 px-4 text-center">المبلغ الإجمالي</th>
@@ -631,6 +648,29 @@ export const SalesOrdersPage: React.FC = () => {
                         <td className="py-3.5 px-4 font-bold text-slate-800">
                           {o.customer_name || 'عميل عام'}
                         </td>
+
+                        {/* ↓↓↓ جديد: خلية عرض السعر المصدر ↓↓↓ */}
+                        <td className="py-3.5 px-4">
+                          {o.sales_quotation_number ? (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200"
+                              title={
+                                o.sales_quotation_revision
+                                  ? `مراجعة ${o.sales_quotation_revision}`
+                                  : undefined
+                              }
+                            >
+                              <FileText className="w-3 h-3" />
+                              {o.sales_quotation_number}
+                              {o.sales_quotation_revision && o.sales_quotation_revision > 1 && (
+                                <span className="text-teal-500">·ر{o.sales_quotation_revision}</span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+
                         <td className="py-3.5 px-4 text-slate-600 max-w-[170px] truncate" title={projLabel || undefined}>
                           {projLabel ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -682,7 +722,7 @@ export const SalesOrdersPage: React.FC = () => {
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* Create Sales Order Modal */}
+      {/* Create Sales Order Modal — كما هو */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <Modal
         isOpen={isCreateOpen}
@@ -764,9 +804,7 @@ export const SalesOrdersPage: React.FC = () => {
             <h4 className="text-xs font-black text-blue-950 mb-3">💳 تفاصيل الدفع</h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  نوع الدفع *
-                </label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">نوع الدفع *</label>
                 <select
                   value={paymentType}
                   onChange={(e) => setPaymentType(e.target.value as any)}
@@ -779,9 +817,7 @@ export const SalesOrdersPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  طريقة الدفع
-                </label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">طريقة الدفع</label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as any)}
@@ -804,9 +840,7 @@ export const SalesOrdersPage: React.FC = () => {
 
               {paymentType !== 'credit' && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    المبلغ المدفوع
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">المبلغ المدفوع</label>
                   <input
                     type="number"
                     min="0"
@@ -1018,9 +1052,7 @@ export const SalesOrdersPage: React.FC = () => {
 
               <div className="flex justify-between">
                 <span>إجمالي الضرائب:</span>
-                <span className="font-mono">
-                  {taxTotal.toFixed(2)}
-                </span>
+                <span className="font-mono">{taxTotal.toFixed(2)}</span>
               </div>
 
               <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-sm text-slate-900">
@@ -1078,6 +1110,23 @@ export const SalesOrdersPage: React.FC = () => {
                   {selectedOrder.customer_name || 'عميل عام'}
                 </span>
               </div>
+
+              {/* ↓↓↓ جديد: عرض السعر المصدر في التفاصيل ↓↓↓ */}
+              {(selectedOrder as any).sales_quotation_number && (
+                <div>
+                  <span className="text-slate-400 block mb-0.5">عرض السعر المصدر</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                    <FileText className="w-3 h-3" />
+                    {(selectedOrder as any).sales_quotation_number}
+                    {(selectedOrder as any).sales_quotation_revision > 1 && (
+                      <span className="text-teal-500">
+                        ·ر{(selectedOrder as any).sales_quotation_revision}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
+
               {getProjectDisplay(selectedOrder) && (
                 <div>
                   <span className="text-slate-400 block mb-0.5">المشروع</span>
@@ -1169,6 +1218,26 @@ export const SalesOrdersPage: React.FC = () => {
                   <Printer className="w-4 h-4" />
                   طباعة أمر البيع
                 </button>
+
+                {/* ↓↓↓ جديد: زر عرض عرض السعر المصدر ↓↓↓ */}
+                {(selectedOrder as any).sales_quotation_number && (
+                  <button
+                    type="button"
+                   onClick={() => {
+                        window.dispatchEvent(new CustomEvent('onix:navigate-tab', {
+                          detail: {
+                            tab: 'sales-quotations',
+                            quotationId: (selectedOrder as any).quotation_id,
+                          },
+                        }));
+                        setIsDetailsOpen(false);
+                      }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    عرض عرض السعر
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1236,9 +1305,7 @@ export const SalesOrdersPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* Convert to Invoice Modal */}
-      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* Convert to Invoice Modal — كما هو */}
       <Modal
         isOpen={isInvoiceModalOpen}
         onClose={() => setIsInvoiceModalOpen(false)}
@@ -1279,9 +1346,7 @@ export const SalesOrdersPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* Print Preview Modal */}
-      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* Print Preview Modal — كما هو */}
       {selectedOrder && (
         <PrintPreviewModal
           isOpen={isPrintOpen}
@@ -1309,6 +1374,14 @@ export const SalesOrdersPage: React.FC = () => {
           summary={[
             ...(getProjectDisplay(selectedOrder)
               ? [{ label: 'المشروع', value: getProjectDisplay(selectedOrder)! }]
+              : []),
+            ...((selectedOrder as any).sales_quotation_number
+              ? [
+                  {
+                    label: 'عرض السعر المصدر',
+                    value: (selectedOrder as any).sales_quotation_number,
+                  },
+                ]
               : []),
             { label: 'المجموع الصافي', value: Number(selectedOrder.subtotal || 0) },
             { label: 'ضريبة المخرجات', value: Number(selectedOrder.tax_total || 0) },

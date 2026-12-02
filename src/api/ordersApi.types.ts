@@ -243,6 +243,8 @@ export interface ListPurchaseOrdersParams {
   date_to?: string;
   supplier_id?: string;
   project_id?: string;
+  purchase_request_id?: string;   // ← جديد
+  rfq_id?: string;  
   page?: number;
   limit?: number;
 }
@@ -262,6 +264,7 @@ export interface ListSalesOrdersParams {
   date_to?: string;
   customer_id?: string;
   project_id?: string;
+  quotation_id?: string; 
   page?: number;
   limit?: number;
 }

@@ -17,6 +17,8 @@ import { Pagination } from '../components/common/Pagination';
 import { PrintPreviewModal, exportToCsv } from '../components/common/PrintPreviewModal';
 import { useAuth } from '../context/AuthContext';
 import { downloadInvoicePdf } from '../utils/downloadInvoicePdf';
+import { InvoiceAllocationsModal } from './paymentGroups/InvoiceAllocationsModal';
+import { ArrowRightLeft as AllocationsIcon } from 'lucide-react';
 
 type InvoiceTypeFilter = 'all' | 'sales' | 'purchase';
 
@@ -43,7 +45,7 @@ const INVOICE_TYPE_STYLES: Record<string, string> = {
 export const InvoicesPage: React.FC = () => {
   const { company } = useAuth();
   const baseCurrency = company?.currency_code || 'YER';
-
+ const [isAllocationsOpen, setIsAllocationsOpen] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [pagination, setPagination] = useState<PaginationType>({ page: 1, limit: 15, total: 0 });
@@ -494,6 +496,18 @@ export const InvoicesPage: React.FC = () => {
                     <CreditCard className="w-4 h-4" /> دفعة سداد
                   </button>
                 )}
+                {Number(selectedInvoice.paid_amount || 0) > 0 && (
+                  <button
+                    onClick={() => {
+                      setIsDetailsOpen(false);
+                      setIsAllocationsOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                  >
+                    <AllocationsIcon className="w-3.5 h-3.5" />
+                    عرض التوزيعات
+                  </button>
+                )}
                 {selectedInvoice.status !== 'cancelled' && Number(selectedInvoice.paid_amount) === 0 && (
                   <button onClick={() => handleCancelInvoice(selectedInvoice.id)}
                     className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg">
@@ -577,6 +591,32 @@ export const InvoicesPage: React.FC = () => {
           onBackendPdf={() => pdfApi.downloadInvoicePdf(selectedInvoice.id, selectedInvoice.invoice_number)}
         />
       )}
+      <InvoiceAllocationsModal
+        isOpen={isAllocationsOpen}
+        onClose={() => setIsAllocationsOpen(false)}
+        invoice={selectedInvoice ? {
+          id: selectedInvoice.id,
+          invoice_number: selectedInvoice.invoice_number,
+          invoice_type: selectedInvoice.invoice_type,
+          total: Number(selectedInvoice.total || 0),
+          paid_amount: Number(selectedInvoice.paid_amount || 0),
+          status: selectedInvoice.status,
+          currency_code: (selectedInvoice as any).currency_code,
+        } : null}
+        onReversed={(updatedInvoice) => {
+          setSelectedInvoice((current) =>
+            current?.id === updatedInvoice.id
+              ? {
+                  ...current,
+                  total: updatedInvoice.total,
+                  paid_amount: updatedInvoice.paid_amount,
+                  status: updatedInvoice.status,
+                }
+              : current
+          );
+          void loadInvoices(pagination.page);
+        }}
+      />
     </div>
   );
 };

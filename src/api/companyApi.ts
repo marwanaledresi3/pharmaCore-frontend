@@ -1,5 +1,5 @@
 import { request, normalizeList } from './client';
-import { Company, User, Currency, ExchangeRate, PaginatedResult } from '../types';
+import { Company, User, Role, Permission, Currency, ExchangeRate, PaginatedResult } from '../types';
 
 export const companyApi = {
   // === Company Profile & Settings ===
@@ -124,14 +124,21 @@ getPaymentAccounts: async (): Promise<{
   },
 
   // === Roles & Permissions ===
-  listRoles: async () => {
+  listRoles: async (): Promise<Role[]> => {
     const res = await request('/roles');
-    return normalizeList<any>(res).items;
+    return normalizeList<Role>(res).items;
   },
 
-  listPermissions: async () => {
-    const res = await request('/roles/permissions');
-    return normalizeList<any>(res).items;
+  getRole: async (id: string): Promise<Role> => {
+    return request<Role>(`/roles/${id}`);
+  },
+
+  listPermissions: async (): Promise<Permission[]> => {
+    const grouped = await request<Record<string, Permission[]>>('/roles/permissions');
+    return Object.values(grouped).reduce(
+      (all, modulePermissions) => all.concat(modulePermissions),
+      [] as Permission[]
+    );
   },
 
   createRole: async (name: string, permission_ids: string[] = []) => {
