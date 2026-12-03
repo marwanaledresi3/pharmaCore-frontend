@@ -59,6 +59,11 @@ import { ApprovalsSettingsSection } from './sections/ApprovalsSettingsSection';
 import IndustriesModulesSection from './sections/IndustrySettingsSection';
 import { UxGovernanceSection } from './sections/UxGovernanceSection';
 
+import { Target, Store, Calculator } from 'lucide-react'; // ← أضفها للاستيراد الموجود
+import { CrmSettingsSection } from './sections/CrmSettingsSection';
+import { PosSettingsSection } from './sections/PosSettingsSection';
+import { BudgetingSettingsSection } from './sections/BudgetingSettingsSection';
+
 export type SettingsSection =
   | 'company'
   | 'currency'
@@ -86,7 +91,10 @@ export type SettingsSection =
   | 'custody'
   | 'treasury'
   | 'approvals'
-  | 'modules';
+    | 'modules'
+ | 'crm'          
+  | 'pos'          
+  | 'budgeting';   
 
 interface SectionDef {
   id: SettingsSection;
@@ -111,6 +119,9 @@ const SECTIONS: SectionDef[] = [
   { id: 'partners',     label: 'الشركاء',          icon: <Users className="w-4 h-4" />,      group: 'operations' },
   { id: 'fixed-assets', label: 'الأصول الثابتة',   icon: <Landmark className="w-4 h-4" />,   group: 'operations' },
   { id: 'treasury',     label: 'البنوك والصناديق', icon: <Landmark className="w-4 h-4" />,   group: 'operations' },
+  { id: 'pos',       label: 'نقاط البيع POS',      icon: <Store className="w-4 h-4" />,      group: 'operations' },
+  { id: 'crm',       label: 'علاقات العملاء CRM',  icon: <Target className="w-4 h-4" />,     group: 'operations' },
+  { id: 'budgeting', label: 'الميزانيات والتخطيط', icon: <Calculator className="w-4 h-4" />, group: 'operations' },
 
   // الموارد البشرية
   { id: 'hr-general',       label: 'الإعدادات العامة',        icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
@@ -175,6 +186,10 @@ export const SettingsLayout: React.FC = () => {
       case 'treasury':         return <TreasurySettingsSection />;
       case 'approvals':        return <ApprovalsSettingsSection />;
       case 'modules':          return <IndustriesModulesSection />;
+
+      case 'crm':       return <CrmSettingsSection />;
+      case 'pos':       return <PosSettingsSection />;
+      case 'budgeting': return <BudgetingSettingsSection />;
 
       default:                 return <CompanyProfileSection />;
     }

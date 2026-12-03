@@ -67,49 +67,55 @@ import { PurchaseRequestsPage } from '../../pages/purchaseRequests/PurchaseReque
 import { RfqsPage } from '../../pages/rfqs/RfqsPage';
 import { SalesQuotationsPage } from '../../pages/salesQuotations/SalesQuotationsPage';
 
+import { LeadsPage } from '../../pages/crm/LeadsPage';
+import { OpportunitiesPage } from '../../pages/crm/OpportunitiesPage';
+import { ActivitiesPage } from '../../pages/crm/ActivitiesPage';
+import { BudgetsPage } from '../../pages/budgets/BudgetsPage';
+import { BudgetDetailPage } from '../../pages/budgets/BudgetDetailPage';
+import { PosSessionsPage } from '../../pages/pos/PosSessionsPage';
+import { PosTerminalPage } from '../../pages/pos/PosTerminalPage';
+
 export const AppLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
-  useEffect(() => {
-    const handleNavigateTab = (event: Event) => {
-      const customEvent = event as CustomEvent<{
-        tab?: string;
-        projectId?: string;
-        purchaseRequestId?: string;   // ← جديد
-        rfqId?: string;               // ← جديد
-        quotationId?: string;         // ← جديد
-      }>;
-      const detail = customEvent.detail;
-      if (!detail?.tab) return;
+ const [selectedBudgetId, setSelectedBudgetId] = useState<string | null>(null);
 
-      if (detail.projectId) {
-        setSelectedProjectId(detail.projectId);
-      }
+useEffect(() => {
+  const handleNavigateTab = (event: Event) => {
+    const customEvent = event as CustomEvent<{
+      tab?: string;
+      projectId?: string;
+      purchaseRequestId?: string;
+      rfqId?: string;
+      quotationId?: string;
+      budgetId?: string;          // ← جديد
+    }>;
+    const detail = customEvent.detail;
+    if (!detail?.tab) return;
 
-      // ↓↓↓ جديد: تخزين IDs للتنقّل العميق ↓↓↓
-      if (detail.purchaseRequestId) {
-        sessionStorage.setItem('pending_purchase_request_id', detail.purchaseRequestId);
-      }
-      if (detail.rfqId) {
-        sessionStorage.setItem('pending_rfq_id', detail.rfqId);
-      }
-      if (detail.quotationId) {
-        sessionStorage.setItem('pending_quotation_id', detail.quotationId);
-      }
+    if (detail.projectId) setSelectedProjectId(detail.projectId);
 
-      if (detail.tab === 'prj-projects') {
-        setActiveTab('projects-list');
-      } else {
-        setActiveTab(detail.tab);
-      }
-      setIsSidebarOpen(false);
-    };
+    // ↓↓↓ جديد: تفاصيل الميزانية ↓↓↓
+    if (detail.budgetId) {
+      setSelectedBudgetId(detail.budgetId);
+    }
 
-    window.addEventListener('onix:navigate-tab', handleNavigateTab);
-    return () => window.removeEventListener('onix:navigate-tab', handleNavigateTab);
-  }, []);
+    if (detail.purchaseRequestId) sessionStorage.setItem('pending_purchase_request_id', detail.purchaseRequestId);
+    if (detail.rfqId) sessionStorage.setItem('pending_rfq_id', detail.rfqId);
+    if (detail.quotationId) sessionStorage.setItem('pending_quotation_id', detail.quotationId);
+
+    if (detail.tab === 'prj-projects') {
+      setActiveTab('projects-list');
+    } else {
+      setActiveTab(detail.tab);
+    }
+    setIsSidebarOpen(false);
+  };
+  window.addEventListener('onix:navigate-tab', handleNavigateTab);
+  return () => window.removeEventListener('onix:navigate-tab', handleNavigateTab);
+}, []);
 
   const renderActivePage = () => {
     switch (activeTab) {
@@ -139,6 +145,29 @@ export const AppLayout: React.FC = () => {
         return <CashRegistersPage />;
       case 'cash-statement':
         return <CashRegisterStatementPage />;
+
+      // ── CRM + Budgeting + POS (2026-12-03) ──
+      case 'crm-leads':
+        return <LeadsPage />;
+      case 'crm-opportunities':
+        return <OpportunitiesPage />;
+      case 'crm-activities':
+        return <ActivitiesPage />;
+
+      case 'budgets':
+        return <BudgetsPage />;
+      case 'budget-detail':
+        return (
+          <BudgetDetailPage
+            budgetIdOverride={selectedBudgetId || undefined}
+            onBack={() => setActiveTab('budgets')}
+          />
+        );
+
+      case 'pos-sessions':
+        return <PosSessionsPage />;
+      case 'pos-terminal':
+        return <PosTerminalPage />;
 
       case 'treasury-dashboard':
         return <TreasuryDashboardPage onNavigate={(tab) => setActiveTab(tab)} />;

@@ -11,7 +11,7 @@ import {
   Wallet,
   Landmark, UserCog, Clock, FileSpreadsheet, ReceiptText, GitBranch, CheckSquare,
   FolderTree, CalendarRange, Factory, ClipboardList, Wrench, HardHat, PackageMinus,
-  Briefcase, TrendingUp, FileSearch, FileCheck2
+  Briefcase, TrendingUp, FileSearch, FileCheck2,  UserPlus, Target, CalendarCheck, Calculator, Store, MonitorSmartphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersApi } from '../../api/ordersApi';
@@ -30,7 +30,7 @@ interface NavItem {
   icon: React.ReactNode;
   permission?: string;
   module?: string;
-  group: 'core' | 'operations' | 'manufacturing' | 'projects' | 'services' | 'finance' | 'b2b' | 'system';
+  group: 'core' | 'operations' | 'crm' | 'manufacturing' | 'projects' | 'services' | 'finance' | 'b2b' | 'system';
   badge?: number;
 }
 
@@ -99,6 +99,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'services-contracts', label: 'عقود الخدمات والفوترة', icon: <Briefcase className="w-5 h-5" />, permission: 'services.view', module: 'services', group: 'services' },
     { id: 'services-work-orders', label: 'أوامر العمل والتذاكر', icon: <ClipboardCheck className="w-5 h-5" />, permission: 'services.view', module: 'services', group: 'services' },
 
+    // ── CRM ──
+    { id: 'crm-leads',         label: 'العملاء المحتملون',   icon: <UserPlus className="w-5 h-5" />,        permission: 'crm.leads.view',         module: 'crm',       group: 'crm' },
+    { id: 'crm-opportunities', label: 'الفرص البيعية',       icon: <Target className="w-5 h-5" />,          permission: 'crm.opportunities.view', module: 'crm',       group: 'crm' },
+    { id: 'crm-activities',    label: 'أنشطة CRM',           icon: <CalendarCheck className="w-5 h-5" />,   permission: 'crm.activities.view',    module: 'crm',       group: 'crm' },
+
+    // ── POS (ضمن operations أو finance حسب تفضيلك — هنا operations) ──
+    { id: 'pos-terminal',      label: 'شاشة البيع POS',      icon: <MonitorSmartphone className="w-5 h-5" />, permission: 'pos.operate',           module: 'pos',       group: 'operations' },
+    { id: 'pos-sessions',      label: 'جلسات نقاط البيع',    icon: <Store className="w-5 h-5" />,           permission: 'pos.view',               module: 'pos',       group: 'operations' },
+
+    // ── Budgeting (ضمن finance) ──
+    { id: 'budgets',           label: 'الميزانيات والتخطيط', icon: <Calculator className="w-5 h-5" />,      permission: 'budgeting.view',         module: 'budgeting', group: 'finance' },
+
     // Operations & Inventory
     { id: 'sales-orders', label: 'أوامر البيع', icon: <ShoppingCart className="w-5 h-5" />, permission: 'sales_orders.view', group: 'operations' },
     { id: 'purchase-orders', label: 'أوامر الشراء', icon: <ShoppingBag className="w-5 h-5" />, permission: 'purchase_orders.view', group: 'operations' },
@@ -160,15 +172,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   });
 
   const groups = [
-    { key: 'core', title: 'الرئيسية' },
-    { key: 'operations', title: 'المبيعات والمخزون' },
-    { key: 'manufacturing', title: 'التصنيع والإنتاج' },
-    { key: 'projects', title: 'المشاريع والمقاولات' },
-    { key: 'services', title: 'الخدمات وعقود العمل' },
-    { key: 'finance', title: 'المالية والمحاسبة' },
-    { key: 'b2b', title: 'شبكة الأعمال B2B' },
-    { key: 'system', title: 'إدارة النظام' },
-  ];
+  { key: 'core', title: 'الرئيسية' },
+  { key: 'operations', title: 'المبيعات والمخزون' },
+  { key: 'crm', title: 'إدارة علاقات العملاء' },   // ← جديد
+  { key: 'manufacturing', title: 'التصنيع والإنتاج' },
+  { key: 'projects', title: 'المشاريع والمقاولات' },
+  { key: 'services', title: 'الخدمات وعقود العمل' },
+  { key: 'finance', title: 'المالية والمحاسبة' },
+  { key: 'b2b', title: 'شبكة الأعمال B2B' },
+  { key: 'system', title: 'إدارة النظام' },
+];
 
   return (
     <>
