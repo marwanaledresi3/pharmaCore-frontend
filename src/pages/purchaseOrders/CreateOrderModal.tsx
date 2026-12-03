@@ -12,6 +12,7 @@ import { SupplierInvoiceFields } from './components/SupplierInvoiceFields';
 import { ItemsTable } from './components/ItemsTable';
 import { TotalsSummary } from './components/TotalsSummary';
 import { useTotals } from './hooks/useTotals';
+import { SearchableSelect, SearchableSelectOption } from '../../components/common/SearchableSelect';
 
 interface ProjectOption {
   id: string;
@@ -127,6 +128,33 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
     [currentSupplier]
   );
   const isNetworkSupplier = currentSupplierNetCheck.isNetwork;
+  const supplierOptions: SearchableSelectOption[] = useMemo(
+    () => suppliers.map((supplier) => {
+      const network = b2bApi.isNetworkSupplier(supplier).isNetwork;
+      return {
+        value: supplier.id,
+        label: `${network ? '🏢' : '📦'} ${supplier.name} (${network ? 'شبكي' : 'محلي'})`,
+        searchText: [
+          supplier.name,
+          supplier.code,
+          supplier.phone,
+          supplier.email,
+          supplier.tax_number,
+        ].filter(Boolean).join(' '),
+      };
+    }),
+    [suppliers]
+  );
+  const projectOptions: SearchableSelectOption[] = useMemo(
+    () => projects.map((project) => ({
+      value: project.id,
+      label: project.project_number
+        ? `${project.project_number} — ${project.name}`
+        : project.name,
+      searchText: `${project.project_number || ''} ${project.name}`,
+    })),
+    [projects]
+  );
 
   // ─── الإجماليات ───
   const { subtotal, discountTotal, netAfterDiscount, taxTotal, grandTotal } =
@@ -158,24 +186,16 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
             <label className="block text-xs font-bold text-slate-700 mb-1">
               المورد *
             </label>
-            <select
+            <SearchableSelect
               required
               value={selectedSupplierId}
-              onChange={(e) => onChangeSupplier(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">-- اختر المورد --</option>
-              {suppliers.map((s) => {
-                const check = b2bApi.isNetworkSupplier(s);
-                return (
-                  <option key={s.id} value={s.id}>
-                    {check.isNetwork
-                      ? `🏢 ${s.name} (شبكي)`
-                      : `📦 ${s.name} (محلي)`}
-                  </option>
-                );
-              })}
-            </select>
+              onChange={onChangeSupplier}
+              options={supplierOptions}
+              placeholder="ابحث عن مورد"
+              searchPlaceholder="ابحث باسم المورد أو الرمز أو التواصل..."
+              emptyMessage="لا يوجد مورد يطابق جميع كلمات البحث"
+              disabled={suppliers.length === 0}
+            />
           </div>
 
           <div>
@@ -214,18 +234,15 @@ export const CreateOrderModal: React.FC<Props> = (props) => {
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 المشروع (اختياري)
               </label>
-              <select
+              <SearchableSelect
                 value={selectedProjectId}
-                onChange={(e) => onChangeProject(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="">بدون مشروع</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => onChangeProject?.(id)}
+                options={projectOptions}
+                placeholder="ابحث عن مشروع"
+                searchPlaceholder="ابحث برقم المشروع أو اسمه..."
+                emptyMessage="لا يوجد مشروع يطابق جميع كلمات البحث"
+                allowClear
+              />
             </div>
           )}
         </div>

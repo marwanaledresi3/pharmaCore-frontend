@@ -12,6 +12,9 @@ export interface CatalogProduct {
   product_name?: string;
   product_sku?: string;
   product_unit?: string;
+  name_en?: string;
+  description?: string | null;
+  product_description?: string | null;
   system_quantity?: number;
   batch_id?: string;
   batch_number?: string;

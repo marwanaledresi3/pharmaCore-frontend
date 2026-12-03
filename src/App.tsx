@@ -17,6 +17,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { LoadingSpinner } from './components/common/LoadingSpinner';
 import { WebSocketProvider } from './context/WebSocketContext';
 import LandingPage from './pages/LandingPage';
+import { UserGuidePage } from './pages/UserGuidePage';
 
 function FullScreenLoader() {
   return (
@@ -126,6 +127,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/guide" element={<UserGuidePage />} />
             <Route path="/deliveries/confirm" element={<DeliveryConfirmPage />} />
 
             <Route

@@ -171,7 +171,7 @@ const [isLoading, setIsLoading] = useState(true);
           productsApi.list({ is_active: true, limit: 100 }),
           companyApi.listCurrencies(),
           projectsApi?.listProjects
-            ? projectsApi.listProjects({ page, limit: 20  }).catch(() => null)
+            ? projectsApi.listProjects({ page: 1, limit: 100 }).catch(() => null)
             : Promise.resolve(null),
         ]);
 

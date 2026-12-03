@@ -8,9 +8,11 @@ import {
 import { AboutSection } from '../components/sections/AboutSection';
 import { CompanyPostsSection } from '../components/sections/CompanyPostsSection';
 import { ProductsSection } from '../components/sections/ProductsSection';
+import { useAuth } from '../context/AuthContext';
 
 export default function LandingPage() {
   const [stats, setStats] = useState<PublicStats | null>(null);
+  const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
     dashboardApi.publicStats().then(setStats).catch(() => {});
@@ -87,18 +89,36 @@ export default function LandingPage() {
 
           <nav className="flex items-center gap-3">
             <Link
-              to="/login"
-              className="px-4 py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700 transition"
+              to="/guide"
+              className="hidden px-4 py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700 transition sm:inline-flex"
             >
-              تسجيل الدخول
+              دليل الاستخدام
             </Link>
 
-            <Link
-              to="/register"
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-md shadow-emerald-100 transition"
-            >
-              ابدأ مجاناً
-            </Link>
+            {!isLoading && (isAuthenticated ? (
+              <Link
+                to="/dashboard"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-md shadow-emerald-100 transition"
+              >
+                الشاشة الرئيسية
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="px-4 py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700 transition"
+                >
+                  تسجيل الدخول
+                </Link>
+
+                <Link
+                  to="/register"
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-md shadow-emerald-100 transition"
+                >
+                  ابدأ مجاناً
+                </Link>
+              </>
+            ))}
           </nav>
         </div>
       </header>
@@ -128,18 +148,35 @@ export default function LandingPage() {
           </p>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-            <Link
-              to="/register"
-              className="px-8 py-4 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition"
-            >
-              إنشاء حساب شركة
-            </Link>
+            {!isLoading && (isAuthenticated ? (
+              <Link
+                to="/dashboard"
+                className="px-8 py-4 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition"
+              >
+                الشاشة الرئيسية
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/register"
+                  className="px-8 py-4 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition"
+                >
+                  إنشاء حساب شركة
+                </Link>
 
+                <Link
+                  to="/login"
+                  className="px-8 py-4 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 hover:border-slate-400 transition"
+                >
+                  تسجيل الدخول
+                </Link>
+              </>
+            ))}
             <Link
-              to="/login"
+              to="/guide"
               className="px-8 py-4 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 hover:border-slate-400 transition"
             >
-              تسجيل الدخول
+              تعرّف على طريقة الاستخدام
             </Link>
           </div>
 

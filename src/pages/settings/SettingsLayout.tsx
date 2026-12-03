@@ -25,6 +25,7 @@ import {
   CheckSquare,
   Blocks,
   Sliders,
+  ShieldAlert,
 } from 'lucide-react';
 
 // الأقسام — كل قسم له id + label + icon + component
@@ -58,6 +59,7 @@ import { TreasurySettingsSection } from './sections/TreasurySettingsSection';
 import { ApprovalsSettingsSection } from './sections/ApprovalsSettingsSection';
 import IndustriesModulesSection from './sections/IndustrySettingsSection';
 import { UxGovernanceSection } from './sections/UxGovernanceSection';
+import { PharmaSafetySection } from './sections/PharmaSafetySection';
 
 import { Target, Store, Calculator } from 'lucide-react'; // ← أضفها للاستيراد الموجود
 import { CrmSettingsSection } from './sections/CrmSettingsSection';
@@ -94,7 +96,8 @@ export type SettingsSection =
     | 'modules'
  | 'crm'          
   | 'pos'          
-  | 'budgeting';   
+  | 'budgeting'
+  | 'pharma-safety';
 
 interface SectionDef {
   id: SettingsSection;
@@ -122,6 +125,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'pos',       label: 'نقاط البيع POS',      icon: <Store className="w-4 h-4" />,      group: 'operations' },
   { id: 'crm',       label: 'علاقات العملاء CRM',  icon: <Target className="w-4 h-4" />,     group: 'operations' },
   { id: 'budgeting', label: 'الميزانيات والتخطيط', icon: <Calculator className="w-4 h-4" />, group: 'operations' },
+  { id: 'pharma-safety', label: 'السلامة الدوائية', icon: <ShieldAlert className="w-4 h-4" />, group: 'operations' },
 
   // الموارد البشرية
   { id: 'hr-general',       label: 'الإعدادات العامة',        icon: <UserCog className="w-4 h-4" />,   group: 'hr' },
@@ -171,6 +175,7 @@ export const SettingsLayout: React.FC = () => {
       case 'accounting':       return <AccountingSection />;
       case 'portal':           return <PortalSection />;
       case 'preferences':      return <UxGovernanceSection />;
+      case 'pharma-safety':    return <PharmaSafetySection />;
 
       // HR
       case 'hr-general':       return <HRGeneralSection />;

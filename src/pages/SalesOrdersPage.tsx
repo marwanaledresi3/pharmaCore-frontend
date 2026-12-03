@@ -38,6 +38,7 @@ import { PrintPreviewModal, exportToCsv } from '../components/common/PrintPrevie
 import { useAuth } from '../context/AuthContext';
 import { pdfApi } from '../api/pdfApi1';
 import { CashRegisterSelect } from '../components/common/CashRegisterSelect';
+import { SearchableSelect, SearchableSelectOption } from '../components/common/SearchableSelect';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
@@ -100,6 +101,49 @@ export const SalesOrdersPage: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const customerSearchOptions: SearchableSelectOption[] = useMemo(
+    () => customers.map((customer) => ({
+      value: customer.id,
+      label: customer.name,
+      searchText: [
+        customer.name,
+        customer.code,
+        customer.phone,
+        customer.email,
+        customer.tax_number,
+      ].filter(Boolean).join(' '),
+    })),
+    [customers]
+  );
+  const projectSearchOptions: SearchableSelectOption[] = useMemo(
+    () => projects.map((project) => ({
+      value: project.id,
+      label: project.project_number
+        ? `${project.project_number} — ${project.name}`
+        : project.name,
+      searchText: `${project.project_number || ''} ${project.name}`,
+    })),
+    [projects]
+  );
+  const productSearchOptions: SearchableSelectOption[] = useMemo(
+    () => products.map((product) => ({
+      value: product.id,
+      label: `${product.name} (${product.sku}) - متوفر: ${product.current_stock || 0}`,
+      searchText: [
+        product.name,
+        product.sku,
+        product.barcode,
+        product.category,
+        product.description,
+        product.global_name,
+        product.global_scientific_name,
+        product.global_active_ingredient,
+        product.global_strength,
+        product.global_dosage_form,
+      ].filter(Boolean).join(' '),
+    })),
+    [products]
+  );
 
   // Create Modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -159,7 +203,7 @@ export const SalesOrdersPage: React.FC = () => {
           productsApi.list({ is_active: true, limit: 100 }),
           companyApi.listCurrencies(),
           projectsApi?.listProjects
-            ? projectsApi.listProjects({ page, limit: 20 }).catch(() => null)
+            ? projectsApi.listProjects({ page: 1, limit: 100 }).catch(() => null)
             : Promise.resolve(null),
         ]);
 
@@ -568,18 +612,16 @@ export const SalesOrdersPage: React.FC = () => {
           {projects.length > 0 && (
             <div className="flex items-center gap-1.5">
               <FolderKanban className="w-4 h-4 text-slate-400" />
-              <select
-                value={projectFilter}
-                onChange={(e) => setProjectFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="">جميع المشاريع</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
-                  </option>
-                ))}
-              </select>
+              <div className="w-56">
+                <SearchableSelect
+                  value={projectFilter}
+                  onChange={setProjectFilter}
+                  options={projectSearchOptions}
+                  placeholder="جميع المشاريع"
+                  searchPlaceholder="ابحث برقم المشروع أو اسمه..."
+                  allowClear
+                />
+              </div>
             </div>
           )}
 
@@ -739,18 +781,16 @@ export const SalesOrdersPage: React.FC = () => {
           <div className={`grid grid-cols-1 ${projects.length > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">العميل *</label>
-              <select
+              <SearchableSelect
                 required
                 value={selectedCustomerId}
-                onChange={(e) => setSelectedCustomerId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedCustomerId}
+                options={customerSearchOptions}
+                placeholder="ابحث عن عميل"
+                searchPlaceholder="ابحث بالاسم أو الرمز أو رقم الهاتف..."
+                emptyMessage="لا يوجد عميل يطابق جميع كلمات البحث"
+                disabled={customers.length === 0}
+              />
             </div>
 
             <div>
@@ -783,18 +823,14 @@ export const SalesOrdersPage: React.FC = () => {
             {projects.length > 0 && (
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">المشروع (اختياري)</label>
-                <select
+                <SearchableSelect
                   value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-                >
-                  <option value="">بدون مشروع</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.project_number ? `${p.project_number} — ${p.name}` : p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedProjectId}
+                  options={projectSearchOptions}
+                  placeholder="ابحث عن مشروع"
+                  searchPlaceholder="ابحث برقم المشروع أو اسمه..."
+                  allowClear
+                />
               </div>
             )}
           </div>
@@ -899,18 +935,16 @@ export const SalesOrdersPage: React.FC = () => {
                     return (
                       <tr key={it.uid} className="hover:bg-slate-50/50">
                         <td className="p-2">
-                          <select
+                          <SearchableSelect
                             required
                             value={it.product_id}
-                            onChange={(e) => handleProductChange(it.uid, e.target.value)}
-                            className="w-full rounded-lg border border-slate-300 p-1.5 text-xs text-slate-800 focus:outline-none"
-                          >
-                            {products.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} ({p.sku}) - متوفر: {p.current_stock || 0}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(productId) => handleProductChange(it.uid, productId)}
+                            options={productSearchOptions}
+                            placeholder="ابحث عن منتج"
+                            searchPlaceholder="ابحث بالاسم أو المادة أو الرمز..."
+                            emptyMessage="لا يوجد منتج يطابق جميع كلمات البحث"
+                            disabled={products.length === 0}
+                          />
                         </td>
 
                         <td className="p-2 text-center">

@@ -74,6 +74,8 @@ import { BudgetsPage } from '../../pages/budgets/BudgetsPage';
 import { BudgetDetailPage } from '../../pages/budgets/BudgetDetailPage';
 import { PosSessionsPage } from '../../pages/pos/PosSessionsPage';
 import { PosTerminalPage } from '../../pages/pos/PosTerminalPage';
+import { PharmaSafetyPage } from '../../pages/pharma/PharmaSafetyPage';
+import { UserGuidePage } from '../../pages/UserGuidePage';
 
 export const AppLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -121,6 +123,15 @@ useEffect(() => {
     switch (activeTab) {
       case 'dashboard':
         return <DashboardPage onNavigate={(tab) => setActiveTab(tab)} />;
+      case 'user-guide':
+        return (
+          <UserGuidePage
+            onNavigate={(tab) => {
+              setActiveTab(tab);
+              setIsSidebarOpen(false);
+            }}
+          />
+        );
       case 'sales-orders':
         return <SalesOrdersPage />;
       case 'purchase-orders':
@@ -168,6 +179,8 @@ useEffect(() => {
         return <PosSessionsPage />;
       case 'pos-terminal':
         return <PosTerminalPage />;
+      case 'pharma-safety':
+        return <PharmaSafetyPage />;
 
       case 'treasury-dashboard':
         return <TreasuryDashboardPage onNavigate={(tab) => setActiveTab(tab)} />;

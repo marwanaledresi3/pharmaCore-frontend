@@ -104,6 +104,19 @@ export interface CreatePosTransactionPayload {
   customer_id?: string | null;
   customer_name?: string | null;
   customer_phone?: string | null;
+  prescription_id?: string | null;
+  patient?: {
+    allergies?: string[];
+    conditions?: string[];
+    pregnant?: boolean;
+    lactating?: boolean;
+    age_years?: number;
+  };
+  pharma_override?: {
+    check_id: string;
+    reason: string;
+    ack_keys: string[];
+  } | null;
   payment_method: PosPaymentMethod;
   payment_reference?: string | null;
   discount_rate?: number;

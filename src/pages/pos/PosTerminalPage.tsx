@@ -12,9 +12,24 @@ import { Product, Customer } from '../../types';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { ErrorAlert } from '../../components/common/ErrorAlert';
 import { useAuth } from '../../context/AuthContext';
+import { pharmaApi, PharmaCheckResult } from '../../api/pharmaApi';
+import { InteractionAlertModal } from '../../components/pharma/InteractionAlertModal';
+import type { PharmaPatientProfile, PharmaPrescription } from '../../types/pharma';
+
+type PatientProfileDraft = Pick<
+  PharmaPatientProfile,
+  'is_pregnant' | 'is_breastfeeding' | 'allergies' | 'chronic_conditions'
+>;
+
+const EMPTY_PATIENT_PROFILE: PatientProfileDraft = {
+  is_pregnant: false,
+  is_breastfeeding: false,
+  allergies: [],
+  chronic_conditions: [],
+};
 
 export const PosTerminalPage: React.FC = () => {
-  const { company, user } = useAuth();
+  const { company, user, hasModule, hasPermission } = useAuth();
   const baseCurrency = company?.currency_code || 'YER';
 
   const [session, setSession] = useState<PosSession | null>(null);
@@ -25,10 +40,26 @@ export const PosTerminalPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [patientProfile, setPatientProfile] = useState<PatientProfileDraft>(EMPTY_PATIENT_PROFILE);
+  const [patientProfileDirty, setPatientProfileDirty] = useState(false);
+  const [patientDataLoading, setPatientDataLoading] = useState(false);
+  const [patientProfileSaving, setPatientProfileSaving] = useState(false);
+  const [patientProfileError, setPatientProfileError] = useState<string | null>(null);
+  const [patientProfileLoadError, setPatientProfileLoadError] = useState<string | null>(null);
+  const [prescriptionError, setPrescriptionError] = useState<string | null>(null);
+  const [prescriptions, setPrescriptions] = useState<PharmaPrescription[]>([]);
+  const [selectedPrescriptionId, setSelectedPrescriptionId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('cash');
   const [paidAmount, setPaidAmount] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastTransaction, setLastTransaction] = useState<any>(null);
+  const [interactionCheck, setInteractionCheck] = useState<PharmaCheckResult | null>(null);
+  const [isInteractionModalOpen, setIsInteractionModalOpen] = useState(false);
+  const canOverridePharma = hasPermission('pharma.override_interaction');
+  const canViewPatientProfile = hasPermission('pharma.patient.view');
+  const canManagePatientProfile = hasPermission('pharma.patient.manage');
+  const canViewPrescriptions = hasPermission('pharma.prescriptions.view');
+  const pharmaSafetyEnabled = hasModule('pharma_safety');
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -56,6 +87,61 @@ export const PosTerminalPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPatientProfile(EMPTY_PATIENT_PROFILE);
+    setPatientProfileDirty(false);
+    setPrescriptions([]);
+    setSelectedPrescriptionId('');
+    setPatientProfileError(null);
+    setPatientProfileLoadError(null);
+    setPrescriptionError(null);
+
+    if (!selectedCustomerId || !pharmaSafetyEnabled ||
+        (!canViewPatientProfile && !canViewPrescriptions)) {
+      setPatientDataLoading(false);
+      return () => { cancelled = true; };
+    }
+
+    const loadPatientData = async () => {
+      setPatientDataLoading(true);
+      if (canViewPatientProfile) {
+        try {
+          const profile = await pharmaApi.patientProfile(selectedCustomerId);
+          if (!cancelled && profile) {
+            setPatientProfile({
+              is_pregnant: profile.is_pregnant,
+              is_breastfeeding: profile.is_breastfeeding,
+              allergies: profile.allergies || [],
+              chronic_conditions: profile.chronic_conditions || [],
+            });
+          }
+        } catch (err: any) {
+          if (!cancelled) setPatientProfileLoadError(err?.message || 'تعذر تحميل ملف المريض');
+        }
+      }
+      if (canViewPrescriptions) {
+        try {
+          const records = await pharmaApi.prescriptions({ customer_id: selectedCustomerId });
+          if (!cancelled) setPrescriptions(records);
+        } catch (err: any) {
+          if (!cancelled) setPrescriptionError(err?.message || 'تعذر تحميل الوصفات');
+        }
+      }
+      if (!cancelled) {
+        setPatientDataLoading(false);
+      }
+    };
+
+    loadPatientData();
+    return () => { cancelled = true; };
+  }, [
+    selectedCustomerId,
+    pharmaSafetyEnabled,
+    canViewPatientProfile,
+    canViewPrescriptions,
+  ]);
 
   const filteredProducts = products.filter(p =>
     !search ||
@@ -146,6 +232,34 @@ export const PosTerminalPage: React.FC = () => {
     setCart(prev => prev.filter(i => i.product_id !== productId));
   };
 
+  const updatePatientProfile = (changes: Partial<PatientProfileDraft>) => {
+    setPatientProfile((current) => ({ ...current, ...changes }));
+    setPatientProfileDirty(true);
+  };
+
+  const savePatientProfile = async (): Promise<boolean> => {
+    if (!selectedCustomerId || !canManagePatientProfile) return true;
+    setPatientProfileSaving(true);
+    setPatientProfileError(null);
+    try {
+      const saved = await pharmaApi.savePatientProfile(selectedCustomerId, patientProfile);
+      setPatientProfile({
+        is_pregnant: saved.is_pregnant,
+        is_breastfeeding: saved.is_breastfeeding,
+        allergies: saved.allergies || [],
+        chronic_conditions: saved.chronic_conditions || [],
+      });
+      setPatientProfileDirty(false);
+      setPatientProfileError(null);
+      return true;
+    } catch (err: any) {
+      setPatientProfileError(err?.message || 'تعذر حفظ ملف المريض');
+      return false;
+    } finally {
+      setPatientProfileSaving(false);
+    }
+  };
+
   const subtotal = cart.reduce(
     (sum, i) => sum + i.quantity * i.unit_price * (1 - i.discount_rate / 100),
     0
@@ -155,22 +269,23 @@ export const PosTerminalPage: React.FC = () => {
   const paid = Number(paidAmount || total);
   const change = Math.max(0, paid - total);
 
-  const handleCheckout = async () => {
-    if (!session) {
-      window.alert('لا توجد جلسة POS مفتوحة');
-      return;
-    }
-    if (cart.length === 0) {
-      window.alert('السلة فارغة');
-      return;
-    }
+  const submitTransaction = async (pharmaOverride?: {
+    check_id: string;
+    reason: string;
+    ack_keys: string[];
+  }) => {
+    if (!session || cart.length === 0) return;
+
     setIsSubmitting(true);
     try {
       const tx = await posApi.transactions.create({
         pos_session_id: session.id,
         customer_id: selectedCustomerId,
+        prescription_id: selectedPrescriptionId || null,
         payment_method: paymentMethod,
         paid_amount: paid,
+        patient: {},
+        pharma_override: pharmaOverride || null,
         items: cart.map(i => ({
           product_id: i.product_id,
           unit_id: i.unit_id,
@@ -183,10 +298,55 @@ export const PosTerminalPage: React.FC = () => {
       setLastTransaction(tx);
       setCart([]);
       setSelectedCustomerId(null);
+      setSelectedPrescriptionId('');
       setPaidAmount('');
+      setInteractionCheck(null);
+      setIsInteractionModalOpen(false);
       setTimeout(() => setLastTransaction(null), 5000);
     } catch (err: any) {
       window.alert(err?.message || 'فشل إتمام العملية');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCheckout = async () => {
+    if (!session) {
+      window.alert('لا توجد جلسة POS مفتوحة');
+      return;
+    }
+    if (cart.length === 0) {
+      window.alert('السلة فارغة');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      if (patientProfileDirty && canManagePatientProfile) {
+        const saved = await savePatientProfile();
+        if (!saved) return;
+      }
+      if (hasModule('pharma_safety') && hasPermission('pharma.check')) {
+        const result = await pharmaApi.check({
+          product_ids: [...new Set(cart.map(item => item.product_id))],
+          items: cart.map(item => ({
+            product_id: item.product_id,
+            quantity: item.quantity * item.conversion_factor,
+          })),
+          customer_id: selectedCustomerId,
+          prescription_id: selectedPrescriptionId || null,
+          patient: {},
+          source_type: 'pos_transaction',
+          persist: true,
+        });
+        if (!result.skipped && (result.alerts.length > 0 || (result.summary.unmapped_count || 0) > 0)) {
+          setInteractionCheck(result);
+          setIsInteractionModalOpen(true);
+          return;
+        }
+      }
+      await submitTransaction();
+    } catch (err: any) {
+      window.alert(err?.message || 'تعذر فحص السلامة الدوائية');
     } finally {
       setIsSubmitting(false);
     }
@@ -268,7 +428,10 @@ export const PosTerminalPage: React.FC = () => {
         <div className="p-3 border-b border-slate-200">
           <select
             value={selectedCustomerId || ''}
-            onChange={(e) => setSelectedCustomerId(e.target.value || null)}
+            onChange={(e) => {
+              setSelectedCustomerId(e.target.value || null);
+              setSelectedPrescriptionId('');
+            }}
             className="w-full rounded-xl border border-slate-300 p-2 text-xs"
           >
             <option value="">عميل نقدي (بدون عميل)</option>
@@ -276,6 +439,105 @@ export const PosTerminalPage: React.FC = () => {
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
+          {selectedCustomerId && pharmaSafetyEnabled && (
+            <div className="mt-2 space-y-2">
+              {canViewPrescriptions && (
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">الوصفة الطبية</label>
+                  <select
+                    value={selectedPrescriptionId}
+                    onChange={(e) => setSelectedPrescriptionId(e.target.value)}
+                    disabled={patientDataLoading || prescriptions.length === 0}
+                    className="w-full rounded-lg border border-slate-300 p-2 text-[11px] disabled:bg-slate-100"
+                  >
+                    <option value="">بدون وصفة</option>
+                    {prescriptions.map((prescription) => (
+                      <option key={prescription.id} value={prescription.id}>
+                        {prescription.prescription_number} — {prescription.patient_name}
+                      </option>
+                    ))}
+                  </select>
+                  {!patientDataLoading && prescriptions.length === 0 && (
+                    <p className="mt-1 text-[10px] text-slate-500">لا توجد وصفات فعالة لهذا العميل.</p>
+                  )}
+                  {prescriptionError && (
+                    <p role="alert" className="mt-1 text-[10px] text-rose-700">{prescriptionError}</p>
+                  )}
+                </div>
+              )}
+
+              {canViewPatientProfile && (
+                <details className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <summary className="cursor-pointer text-[10px] font-bold text-slate-700">
+                    بيانات المريض الصيدلانية
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    {patientDataLoading && (
+                      <p className="text-[10px] text-slate-500">جاري تحميل بيانات المريض...</p>
+                    )}
+                    {patientProfileError && (
+                      <p role="alert" className="text-[10px] text-rose-700">{patientProfileError}</p>
+                    )}
+                    {patientProfileLoadError && (
+                      <p role="alert" className="text-[10px] text-rose-700">{patientProfileLoadError}</p>
+                    )}
+                    <label className="flex items-center gap-2 text-[10px] text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={patientProfile.is_pregnant}
+                        disabled={!canManagePatientProfile || patientDataLoading || Boolean(patientProfileLoadError)}
+                        onChange={(e) => updatePatientProfile({ is_pregnant: e.target.checked })}
+                      />
+                      المريضة حامل
+                    </label>
+                    <label className="flex items-center gap-2 text-[10px] text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={patientProfile.is_breastfeeding}
+                        disabled={!canManagePatientProfile || patientDataLoading || Boolean(patientProfileLoadError)}
+                        onChange={(e) => updatePatientProfile({ is_breastfeeding: e.target.checked })}
+                      />
+                      المريضة مرضع
+                    </label>
+                    <label className="block text-[10px] font-bold text-slate-600">
+                      الحساسية (افصل بين العناصر بفاصلة)
+                      <textarea
+                        value={patientProfile.allergies.join(', ')}
+                        disabled={!canManagePatientProfile || patientDataLoading || Boolean(patientProfileLoadError)}
+                        onChange={(e) => updatePatientProfile({
+                          allergies: e.target.value.split(/[,\n]/).map((value) => value.trim()).filter(Boolean),
+                        })}
+                        rows={2}
+                        className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-[10px] font-normal disabled:bg-slate-100"
+                      />
+                    </label>
+                    <label className="block text-[10px] font-bold text-slate-600">
+                      الأمراض المزمنة (افصل بين العناصر بفاصلة)
+                      <textarea
+                        value={patientProfile.chronic_conditions.join(', ')}
+                        disabled={!canManagePatientProfile || patientDataLoading || Boolean(patientProfileLoadError)}
+                        onChange={(e) => updatePatientProfile({
+                          chronic_conditions: e.target.value.split(/[,\n]/).map((value) => value.trim()).filter(Boolean),
+                        })}
+                        rows={2}
+                        className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-[10px] font-normal disabled:bg-slate-100"
+                      />
+                    </label>
+                    {canManagePatientProfile && (
+                      <button
+                        type="button"
+                        onClick={savePatientProfile}
+                        disabled={patientProfileSaving || patientDataLoading || Boolean(patientProfileLoadError) || !patientProfileDirty}
+                        className="w-full rounded-lg bg-indigo-600 px-2 py-1.5 text-[10px] font-bold text-white disabled:bg-slate-300"
+                      >
+                        {patientProfileSaving ? 'جاري حفظ بيانات المريض...' : 'حفظ بيانات المريض'}
+                      </button>
+                    )}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Cart Items */}
@@ -458,6 +720,16 @@ export const PosTerminalPage: React.FC = () => {
           </div>
         )}
       </div>
+      <InteractionAlertModal
+        isOpen={isInteractionModalOpen}
+        result={interactionCheck}
+        canOverride={canOverridePharma}
+        onCancel={() => {
+          setIsInteractionModalOpen(false);
+          setInteractionCheck(null);
+        }}
+        onProceed={submitTransaction}
+      />
     </div>
   );
 };

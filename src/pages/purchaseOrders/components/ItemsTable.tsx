@@ -2,6 +2,7 @@
 import React from 'react';
 import { Plus, Trash2, Package, Warehouse } from 'lucide-react';
 import { CatalogProduct, DraftItem } from '../types';
+import { SearchableSelect, SearchableSelectOption } from '../../../components/common/SearchableSelect';
 
 interface Props {
   items: DraftItem[];
@@ -40,6 +41,31 @@ export const ItemsTable: React.FC<Props> = ({
   onUnitChange,
 }) => {
   const isPurchase = mode === 'purchase';
+  const productOptions: SearchableSelectOption[] = catalog.flatMap((product) => {
+    const id = isNetwork
+      ? product.product_id || product.id
+      : product.id || product.product_id;
+    if (!id) return [];
+
+    const name = product.product_name || product.name || '';
+    const sku = product.product_sku || product.sku || '';
+    const stock = product.system_quantity ?? product.current_stock ?? 0;
+    const label = `${name}${sku ? ` (${sku})` : ''}${
+      isNetwork ? ` - متوفر: ${stock}` : ''
+    }`;
+    const searchText = [
+      name,
+      product.name_en,
+      product.scientific_name,
+      product.description,
+      product.product_description,
+      product.category,
+      sku,
+      product.barcode,
+    ].filter(Boolean).join(' ');
+
+    return [{ value: id, label, searchText }];
+  });
 
   // ═══════════════════════════════════════════════════════════════════
   // Helpers
@@ -167,30 +193,16 @@ export const ItemsTable: React.FC<Props> = ({
                   <tr key={it.uid} className="hover:bg-slate-50/50">
                     {/* المنتج */}
                     <td className="p-2">
-                      <select
+                      <SearchableSelect
                         required
                         value={it.product_id}
-                        onChange={(e) => onProductChange(it.uid, e.target.value)}
-                        disabled={isNetwork && catalog.length > 0}
-                        className="w-full rounded-lg border border-slate-300 p-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none disabled:bg-slate-50"
-                      >
-                        <option value="">-- اختر منتجاً --</option>
-                        {isNetwork && catalog.length > 0 ? (
-                          // مورد شبكي — من الكتالوج
-                          catalog.map((p: any) => (
-                            <option key={p.product_id || p.id} value={p.product_id || p.id}>
-                              {p.product_name || p.name} ({p.sku}) - متوفر: {p.system_quantity || p.current_stock || 0}
-                            </option>
-                          ))
-                        ) : (
-                          // مورد محلي — من المنتجات العادية
-                          catalog.map((p: any) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name} ({p.sku})
-                            </option>
-                          ))
-                        )}
-                      </select>
+                        options={productOptions}
+                        onChange={(productId) => onProductChange(it.uid, productId)}
+                        disabled={isCatalogLoading || catalog.length === 0}
+                        placeholder="ابحث عن منتج"
+                        searchPlaceholder="ابحث بالاسم أو الوصف أو الرمز..."
+                        emptyMessage="لا يوجد منتج يطابق جميع كلمات البحث"
+                      />
                       {catalogProduct && (
                         <div className="mt-1 flex items-center gap-1 text-[9px] text-slate-500">
                           <Warehouse className="w-3 h-3" />

@@ -11,7 +11,7 @@ import {
   Wallet,
   Landmark, UserCog, Clock, FileSpreadsheet, ReceiptText, GitBranch, CheckSquare,
   FolderTree, CalendarRange, Factory, ClipboardList, Wrench, HardHat, PackageMinus,
-  Briefcase, TrendingUp, FileSearch, FileCheck2,  UserPlus, Target, CalendarCheck, Calculator, Store, MonitorSmartphone,
+  Briefcase, TrendingUp, FileSearch, FileCheck2, ShieldAlert, UserPlus, Target, CalendarCheck, Calculator, Store, MonitorSmartphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ordersApi } from '../../api/ordersApi';
@@ -80,6 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const navItems: NavItem[] = [
     // Core
     { id: 'dashboard', label: 'لوحة التحكم', icon: <LayoutDashboard className="w-5 h-5" />, group: 'core' },
+    { id: 'user-guide', label: 'دليل الاستخدام', icon: <BookOpen className="w-5 h-5" />, group: 'core' },
     { id: 'approvals', label: 'الموافقات والاعتمادات', icon: <CheckSquare className="w-5 h-5" />, permission: 'approvals.view', group: 'core' },
     { id: 'approval-workflows', label: 'مسارات الموافقات', icon: <GitBranch className="w-5 h-5" />, permission: 'approvals.workflows_manage', group: 'system' },
 
@@ -131,6 +132,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'purchase-requests', label: 'طلبات الشراء', icon: <ClipboardList className="w-5 h-5" />, permission: 'purchase_requests.view', module: 'purchasing', group: 'operations' },
     { id: 'rfqs', label: 'طلبات عروض الأسعار', icon: <FileSearch className="w-5 h-5" />, permission: 'rfqs.view', module: 'purchasing', group: 'operations' },
     { id: 'sales-quotations', label: 'عروض أسعار العملاء', icon: <FileCheck2 className="w-5 h-5" />, permission: 'sales_quotations.view', group: 'operations' },
+    { id: 'pharma-safety', label: 'السلامة الدوائية', icon: <ShieldAlert className="w-5 h-5" />, permission: 'pharma.view', module: 'pharma_safety', group: 'operations' },
 
     // Finance
     { id: 'payments', label: 'سندات القبض والصرف', icon: <CreditCard className="w-5 h-5" />, permission: 'payments.view', group: 'finance' },

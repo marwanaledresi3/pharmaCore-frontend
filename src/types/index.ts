@@ -194,6 +194,7 @@ export interface Product {
   name: string;
   unit: string;
   category?: string | null;
+  description?: string | null;
   item_type?: ProductItemType;
   track_inventory?: boolean;
   track_batches?: boolean;
