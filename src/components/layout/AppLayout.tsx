@@ -14,7 +14,7 @@ import { ProductsPage } from '../../pages/ProductsPage';
 import { WarehousesPage } from '../../pages/WarehousesPage';
 import { PaymentsPage } from '../../pages/PaymentsPage';
 import { PaymentGroupsPage } from '../../pages/paymentGroups/PaymentGroupsPage';
-import { ExpensesPage } from '../../pages/ExpensesPage1';
+import { ExpensesPage } from '../../pages/ExpensesPage';
 import { ReturnsPage } from '../../pages/ReturnsPage';
 import { AccountsPage } from '../../pages/AccountsPage';
 import { JournalEntriesPage } from '../../pages/JournalEntriesPage';
